@@ -203,6 +203,15 @@
         const capacity=barracksLevel?getBarracksCapacity(barracksLevel):5000;
         const free=capacity-used;
         if(quantity*unit.space>free){alert("ظرفیت خالی پادگان کافی نیست. این سفارش به "+(quantity*unit.space)+" ظرفیت نیاز دارد؛ ظرفیت خالی: "+Math.max(0,free)+".");return}
+        if(unit.id==="soldier"){
+          const currencyCost=quantity*10,foodCost=quantity*10;
+          if((Number(economy.resources.currency)||0)<currencyCost||(Number(economy.resources.food)||0)<foodCost){
+            alert("منابع کافی نیست. برای "+quantity+" سرباز، "+currencyCost+" ارز و "+foodCost+" غذا لازم است.");return;
+          }
+          economy.resources.currency-=currencyCost;
+          economy.resources.food-=foodCost;
+          saveEconomyState(country,economy);
+        }
         queue.military_factory={unitId:unit.id,unitSpace:unit.space,remaining:quantity,completed:0,unitMs:unit.space*60000,nextAt:Date.now()+unit.space*60000};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
