@@ -17,6 +17,7 @@
     .wide{grid-column:1/-1}.back{border:0;background:transparent;color:var(--gold2);padding:8px 0;margin-bottom:12px}.countries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.country{padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);text-align:right}.country:hover,.country:focus-visible{border-color:var(--green);background:#243d42;outline:none}
     .selected{border:1px solid #438e70;background:#16372f;border-radius:14px;padding:22px;text-align:center}.selected strong{display:block;font-size:25px;margin:10px}.selected p{color:#c1d9d0}.confirm{background:var(--gold);color:#182131;border:0;border-radius:10px;padding:12px 24px;font-weight:900;margin-top:12px}.confirm:hover{background:var(--gold2)}
     .empty{color:var(--muted);padding:22px;text-align:center;border:1px dashed var(--line);border-radius:12px;line-height:1.8}
+    .section-title{font-size:17px;font-weight:900;margin:26px 0 12px}.buildings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.building{background:linear-gradient(145deg,#202f45,#182538);border:1px solid var(--line);border-radius:13px;padding:14px;min-height:112px}.building-top{display:flex;align-items:center;gap:9px;font-weight:800}.building-icon{font-size:23px}.building-count{font-size:25px;font-weight:900;color:var(--gold2);margin-top:9px}.building-detail{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.7}.panel-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
     footer{border-top:1px solid #ffffff12;padding:15px 24px;text-align:center;color:#8492a8;font-size:11px}
     @media(max-width:560px){body{padding:10px}.shell{min-height:calc(100vh - 20px);border-radius:16px}header{padding:22px 15px 16px}main{padding:20px 15px}.regions{grid-template-columns:1fr}.wide{grid-column:auto}.countries{grid-template-columns:1fr}.heading{font-size:19px}}
   </style>
@@ -76,7 +77,17 @@
       document.getElementById("change").onclick=()=>showRegions();
     }
     function showCountryPanel(name){
-      app.innerHTML='<div class="step">پنل مدیریت کشور</div><h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><div class="regions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
+      const buildings=[
+        {icon:"🏘️",name:"شهرک مسکونی",detail:"ظرفیت هر شهرک: ۲۰٬۰۰۰ نفر"},
+        {icon:"🌾",name:"مزرعه کشاورزی",detail:"تولید هر مزرعه: ۱۰۰ غذا در روز"},
+        {icon:"⚡",name:"نیروگاه برق",detail:"تولید هر نیروگاه: ۳۰ برق در روز"},
+        {icon:"🏭",name:"کارخانه آهن",detail:""},
+        {icon:"⚙️",name:"کارخانه قطعات",detail:""},
+        {icon:"🚀",name:"کارخانه موشک",detail:""},
+        {icon:"🛢️",name:"تأسیسات نفتی",detail:"تولید هر تأسیسات: ۵۰ نفت در روز"}
+      ];
+      const buildingCards=buildings.map(item=>'<article class="building"><div class="building-top"><span class="building-icon">'+item.icon+'</span><span>'+item.name+'</span></div><div class="building-count">۰</div><div class="building-detail">تعداد ساخته‌شده'+(item.detail?' • '+item.detail:'')+'</div></article>').join("");
+      app.innerHTML='<div class="step">پنل مدیریت کشور</div><h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><h2 class="section-title">ساختمان‌ها و زیرساخت‌ها</h2><div class="buildings">'+buildingCards+'</div><div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
       document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
     }
     const saved=localStorage.getItem("zekaWarCountry");
