@@ -128,7 +128,7 @@
         let guard=0;
         while(job.remaining>0&&now>=job.nextAt&&guard++<10000){
           if(factory==="parts")economy.resources.parts=(Number(economy.resources.parts)||0)+1;
-          else military.soldier=(Number(military.soldier)||0)+1;
+          else {const unitId=job.unitId||"soldier";military[unitId]=(Number(military[unitId])||0)+1;}
           job.remaining--;job.completed=(Number(job.completed)||0)+1;job.nextAt+=job.unitMs;changed=true;
         }
         if(job.remaining<=0)queue[factory]=null;
@@ -139,9 +139,23 @@
     function productionPanelMarkup(country){
       const economy=getEconomyState(country),queue=advanceFactoryProduction(country),partsLevel=Number(economy.levels.parts)||0,militaryLevel=Number(economy.levels.military_factory)||0;
       const jobText=(job)=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه";
+      const unitTypes=[
+        {id:"soldier",name:"سرباز",space:1,level:1},{id:"truck",name:"کامیون",space:3,level:2},
+        {id:"tank",name:"تانک",space:5,level:2},{id:"helicopter",name:"هلیکوپتر",space:7,level:3},
+        {id:"drone",name:"پهپاد",space:2,level:3},{id:"fighter",name:"جت جنگنده",space:10,level:4},
+        {id:"stealth",name:"هواپیمای رادارگریز",space:15,level:5},{id:"air_defense",name:"پدافند",space:4,level:2},
+        {id:"artillery",name:"توپخانه",space:8,level:1},{id:"normal_missile",name:"موشک عادی",space:1,level:1},
+        {id:"atomic_missile",name:"موشک اتمی",space:3,level:3},{id:"hydrogen_missile",name:"موشک هیدروژنی",space:5,level:4}
+      ];
+      const factoryLevelKey="zekaWarMilitaryFactoryLevel_"+country;
+      const factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem(factoryLevelKey))||1));
+      const unitOptions=unitTypes.map(unit=>'<option value="'+unit.id+'" '+(unit.level>factoryLevel?'disabled':'')+'>'+unit.name+' • '+unit.space+' ظرفیت • '+unit.space+' دقیقه</option>').join("");
+      const selectedUnit=unitTypes.find(unit=>unit.level<=factoryLevel)||unitTypes[0];
+      const activeUnit=queue.military_factory?unitTypes.find(unit=>unit.id===(queue.military_factory.unitId||"soldier")):null;
+      const militaryDescription=activeUnit?'تولید '+activeUnit.name+' • زمان هر واحد: '+activeUnit.space+' دقیقه • ظرفیت: '+activeUnit.space+' واحد': 'زمان تولید هر واحد برابر ظرفیت اشغال‌شده آن در پادگان است.';
       return '<h2 class="section-title">خطوط تولید دستی</h2><div class="buildings">'+
         '<article class="building"><div class="building-top"><span class="building-icon">⚙️</span><span>کارخانه قطعات</span></div><div class="building-detail">'+(partsLevel?'تولید قطعه با سفارش بازیکن':'ابتدا کارخانه قطعات را بساز.')+'</div><label class="building-detail" for="partsQuantity">تعداد قطعه</label><input id="partsQuantity" type="number" min="1" step="1" value="1" '+(!partsLevel||queue.parts?'disabled':'')+'><div class="building-detail">زمان تولید هر قطعه: ۱ دقیقه • هزینه هر قطعه: ۱ آهن</div><button class="confirm" id="startParts" '+(!partsLevel||queue.parts?'disabled':'')+'>شروع تولید قطعات</button><div class="building-detail" id="partsJob">'+jobText(queue.parts)+'</div></article>'+
-        '<article class="building"><div class="building-top"><span class="building-icon">🏭</span><span>کارخانه نظامی</span></div><div class="building-detail">'+(militaryLevel?'تولید تجهیزات با سفارش بازیکن':'ابتدا کارخانه نظامی را بساز.')+'</div><label class="building-detail" for="soldierQuantity">تعداد سرباز</label><input id="soldierQuantity" type="number" min="1" step="1" value="1" '+(!militaryLevel||queue.military_factory?'disabled':'')+'><div class="building-detail">زمان تولید هر سرباز: ۱ دقیقه • اشغال ظرفیت: ۱ واحد</div><button class="confirm" id="startSoldiers" '+(!militaryLevel||queue.military_factory?'disabled':'')+'>شروع تولید سرباز</button><div class="building-detail" id="soldierJob">'+jobText(queue.military_factory)+'</div></article></div>';
+        '<article class="building"><div class="building-top"><span class="building-icon">🏭</span><span>کارخانه نظامی</span></div><div class="building-detail">'+(militaryLevel?'تولید تجهیزات با سفارش بازیکن':'ابتدا کارخانه نظامی را بساز.')+'</div><label class="building-detail" for="militaryUnitType">نوع تجهیزات</label><select id="militaryUnitType" '+(!militaryLevel||queue.military_factory?'disabled':'')+'>'+unitOptions+'</select><label class="building-detail" for="militaryQuantity">تعداد تولید</label><input id="militaryQuantity" type="number" min="1" step="1" value="1" '+(!militaryLevel||queue.military_factory?'disabled':'')+'><div class="building-detail" id="militaryUnitInfo">'+militaryDescription+'</div><button class="confirm" id="startMilitary" '+(!militaryLevel||queue.military_factory?'disabled':'')+'>شروع تولید تجهیزات</button><div class="building-detail" id="militaryJob">'+jobText(queue.military_factory)+'</div></article></div>';
     }
     function wireFactoryProduction(country){
       const partsButton=document.getElementById("startParts");
@@ -157,19 +171,39 @@
         queue.parts={remaining:quantity,completed:0,unitMs:60000,nextAt:Date.now()+60000};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
-      const soldierButton=document.getElementById("startSoldiers");
-      if(soldierButton)soldierButton.onclick=()=>{
-        const quantity=Math.floor(Number(document.getElementById("soldierQuantity").value)||0),queue=advanceFactoryProduction(country),economy=getEconomyState(country);
+      const militaryType=document.getElementById("militaryUnitType"),militaryQuantity=document.getElementById("militaryQuantity");
+      const militaryInfo=document.getElementById("militaryUnitInfo");
+      const militaryUnitTypes=[
+        {id:"soldier",name:"سرباز",space:1,level:1},{id:"truck",name:"کامیون",space:3,level:2},
+        {id:"tank",name:"تانک",space:5,level:2},{id:"helicopter",name:"هلیکوپتر",space:7,level:3},
+        {id:"drone",name:"پهپاد",space:2,level:3},{id:"fighter",name:"جت جنگنده",space:10,level:4},
+        {id:"stealth",name:"هواپیمای رادارگریز",space:15,level:5},{id:"air_defense",name:"پدافند",space:4,level:2},
+        {id:"artillery",name:"توپخانه",space:8,level:1},{id:"normal_missile",name:"موشک عادی",space:1,level:1},
+        {id:"atomic_missile",name:"موشک اتمی",space:3,level:3},{id:"hydrogen_missile",name:"موشک هیدروژنی",space:5,level:4}
+      ];
+      const updateMilitaryInfo=()=>{
+        const unit=militaryUnitTypes.find(item=>item.id===militaryType?.value)||militaryUnitTypes[0];
+        if(militaryInfo)militaryInfo.textContent="زمان تولید هر واحد: "+unit.space+" دقیقه • اشغال ظرفیت: "+unit.space+" واحد";
+      };
+      if(militaryType)militaryType.addEventListener("change",updateMilitaryInfo);
+      updateMilitaryInfo();
+      const militaryButton=document.getElementById("startMilitary");
+      if(militaryButton)militaryButton.onclick=()=>{
+        const unit=militaryUnitTypes.find(item=>item.id===militaryType.value),quantity=Math.floor(Number(militaryQuantity.value)||0);
+        const queue=advanceFactoryProduction(country),economy=getEconomyState(country);
         if(!Number(economy.levels.military_factory)){alert("ابتدا کارخانه نظامی را بساز.");return}
         if(queue.military_factory){alert("خط تولید کارخانه نظامی مشغول است.");return}
-        if(quantity<1){alert("تعداد سرباز باید حداقل ۱ باشد.");return}
-        const military=getMilitaryInventory(country),used=Object.entries(military).reduce((sum,[id,count])=>{
-          const unit=({soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5})[id]||0;
-          return sum+unit*Math.max(0,Number(count)||0);
-        },0);
-        const free=getBarracksCapacity(Number(economy.levels.barracks)||1)-used;
-        if(quantity>free){alert("ظرفیت خالی پادگان برای این تعداد سرباز کافی نیست. ظرفیت خالی: "+Math.max(0,free));return}
-        queue.military_factory={remaining:quantity,completed:0,unitMs:60000,nextAt:Date.now()+60000};
+        if(!unit||quantity<1){alert("نوع تجهیزات و تعداد معتبر را انتخاب کن.");return}
+        const factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem("zekaWarMilitaryFactoryLevel_"+country))||1));
+        if(unit.level>factoryLevel){alert("لول کارخانه نظامی برای تولید این تجهیزات کافی نیست.");return}
+        const military=getMilitaryInventory(country);
+        const spaceByUnit={soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5};
+        const used=Object.entries(military).reduce((sum,[id,count])=>sum+(spaceByUnit[id]||0)*Math.max(0,Number(count)||0),0);
+        const barracksLevel=Number(economy.levels.barracks)||0;
+        const capacity=barracksLevel?getBarracksCapacity(barracksLevel):5000;
+        const free=capacity-used;
+        if(quantity*unit.space>free){alert("ظرفیت خالی پادگان کافی نیست. این سفارش به "+(quantity*unit.space)+" ظرفیت نیاز دارد؛ ظرفیت خالی: "+Math.max(0,free)+".");return}
+        queue.military_factory={unitId:unit.id,unitSpace:unit.space,remaining:quantity,completed:0,unitMs:unit.space*60000,nextAt:Date.now()+unit.space*60000};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
     }
@@ -178,10 +212,12 @@
     function startFactoryProductionRefresh(country){
       if(factoryProductionRefreshTimer!==null)clearInterval(factoryProductionRefreshTimer);
       factoryProductionRefreshTimer=setInterval(()=>{
-        const queue=advanceFactoryProduction(country),partsJob=document.getElementById("partsJob"),soldierJob=document.getElementById("soldierJob");
-        const describe=job=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه";
+        const queue=advanceFactoryProduction(country),partsJob=document.getElementById("partsJob"),militaryJob=document.getElementById("militaryJob");
+        const describe=job=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/60000).toLocaleString("fa-IR")+" دقیقه";
         if(partsJob)partsJob.textContent=describe(queue.parts);
-        if(soldierJob)soldierJob.textContent=describe(queue.military_factory);
+        if(militaryJob)militaryJob.textContent=describe(queue.military_factory);
+        const military=getMilitaryInventory(country);
+        document.querySelectorAll("[data-unit]").forEach(input=>{if(document.activeElement!==input)input.value=String(Math.max(0,Math.floor(Number(military[input.dataset.unit])||0)))});
         const economy=getEconomyState(country);
         const partsValue=document.getElementById("res-parts");
         if(partsValue)partsValue.textContent=(Number(economy.resources.parts)||0).toLocaleString("fa-IR",{maximumFractionDigits:2});
