@@ -57,6 +57,87 @@
       "اقیانوسیه":["استرالیا","نیوزیلند","پاپوآ گینه نو","فیجی","جزایر سلیمان","وانواتو","ساموآ","تونگا","کیریباتی","تووالو","نائورو","پالائو","جزایر مارشال","ایالات فدرال میکرونزی"]
     };
 
+    // اقتصاد، هزینه ساخت و تولیدات ساختمان‌ها
+    const ECONOMY_KEY_PREFIX="zekaWarEconomy_";
+    const ECONOMY_BUILDINGS={
+      housing:{name:"شهرک مسکونی",icon:"🏘️",cost:{gold:20,currency:2000},auto:true},
+      food:{name:"مزرعه کشاورزی",icon:"🌾",cost:{gold:25,currency:2500},auto:true,base:60,growth:0.12,resource:"food"},
+      power:{name:"نیروگاه برق",icon:"⚡",cost:{gold:30,currency:3000},auto:true,base:30,growth:0.13,resource:"power"},
+      iron:{name:"کارخانه آهن",icon:"🔩",cost:{gold:30,currency:3000,power:30},auto:true,base:15,growth:0.10,resource:"iron"},
+      parts:{name:"کارخانه قطعات",icon:"⚙️",cost:{gold:30,currency:3000,power:30,iron:15},auto:false,base:8,growth:0.10,resource:"parts"},
+      military_factory:{name:"کارخانه نظامی",icon:"🏭",cost:{gold:30,currency:3000,power:25,iron:20,parts:20},auto:false},
+      oil:{name:"تأسیسات نفتی",icon:"🛢️",cost:{gold:25,currency:25000,power:20,iron:20,parts:20},auto:true,base:10,growth:0.20,resource:"oil"},
+      barracks:{name:"پادگان نظامی",icon:"🪖",cost:{gold:25,currency:25000,power:20,iron:20,parts:20},auto:false,capacity:5000,capacityGrowth:0.20},
+      gold_mine:{name:"معدن طلا",icon:"🪙",cost:{currency:1000},auto:true,base:15,growth:0.15,resource:"gold"},
+      bank:{name:"بانک",icon:"🏦",cost:{gold:25},auto:true}
+    };
+    const ECONOMY_RESOURCE_NAMES={gold:"طلا",currency:"ارز",food:"غذا",power:"برق",iron:"آهن",parts:"قطعه",oil:"نفت"};
+    const BANK_TAX_RATES=[0,0.03,0.05,0.07,0.09,0.11];
+    function ceilResource(value){return Math.ceil(value-1e-10)}
+    function getEconomyState(country){
+      const key=ECONOMY_KEY_PREFIX+country;let state;
+      try{state=JSON.parse(localStorage.getItem(key)||"null")}catch(_){state=null}
+      if(!state){
+        state={resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0},levels:{},population:1000,lastUpdate:Date.now()};
+        Object.keys(ECONOMY_BUILDINGS).forEach(id=>state.levels[id]=0);
+      }
+      Object.keys(ECONOMY_BUILDINGS).forEach(id=>{if(state.levels[id]===undefined)state.levels[id]=0});
+      Object.keys(ECONOMY_RESOURCE_NAMES).forEach(id=>{if(!Number.isFinite(Number(state.resources[id])))state.resources[id]=0});
+      return state;
+    }
+    function saveEconomyState(country,state){localStorage.setItem(ECONOMY_KEY_PREFIX+country,JSON.stringify(state))}
+    function buildingProductionPerHour(id,level){
+      const b=ECONOMY_BUILDINGS[id];if(!b||!b.base||level<1)return 0;
+      let amount=b.base;for(let i=1;i<level;i++)amount=ceilResource(amount*(1+b.growth));return amount;
+    }
+    function buildingUpgradeCost(id,targetLevel){
+      const b=ECONOMY_BUILDINGS[id];if(!b)return {};
+      const multipliers={2:1.10,3:1.15,4:1.20,5:1.25};let cost={...b.cost};
+      for(let level=2;level<=targetLevel;level++)Object.keys(cost).forEach(resource=>cost[resource]=ceilResource(cost[resource]*multipliers[level]));
+      return cost;
+    }
+    function getHousingCapacity(level){let n=40000;for(let i=2;i<=level;i++)n=ceilResource(n*1.15);return n}
+    function getBarracksCapacity(level){let n=5000;for(let i=2;i<=level;i++)n=ceilResource(n*1.20);return n}
+    function accrueEconomy(state,now=Date.now()){
+      const elapsed=Math.max(0,Math.min(30*24*3600000,now-(Number(state.lastUpdate)||now))),hours=elapsed/3600000;
+      if(hours<=0)return state;
+      Object.keys(ECONOMY_BUILDINGS).forEach(id=>{
+        const level=Number(state.levels[id])||0,b=ECONOMY_BUILDINGS[id];
+        if(level>0&&b.auto&&b.resource)state.resources[b.resource]=(Number(state.resources[b.resource])||0)+buildingProductionPerHour(id,level)*hours;
+      });
+      const bankLevel=Number(state.levels.bank)||0;
+      if(bankLevel>0)state.resources.currency+=(Number(state.population)||0)*BANK_TAX_RATES[bankLevel]*hours;
+      const housingLevel=Number(state.levels.housing)||0;
+      if(housingLevel>0&&state.population<getHousingCapacity(housingLevel))state.population=Math.min(getHousingCapacity(housingLevel),state.population*Math.pow(1+housingLevel/100,hours));
+      state.lastUpdate=now;return state;
+    }
+    function renderEconomyPanel(country){
+      const state=getEconomyState(country);accrueEconomy(state);saveEconomyState(country,state);
+      const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">'+label+': <strong id="res-'+id+'">'+(Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2})+'</strong></span>').join("");
+      const cards=Object.entries(ECONOMY_BUILDINGS).map(([id,b])=>{
+        const level=Number(state.levels[id])||0,next=level+1,cost=level===0?b.cost:buildingUpgradeCost(id,next);
+        const costText=Object.entries(cost).map(([r,v])=>ECONOMY_RESOURCE_NAMES[r]+": "+v.toLocaleString("fa-IR")).join(" • ");
+        let detail=b.auto?"تولید خودکار":"تولید با دستور بازیکن";
+        if(b.resource&&level>0)detail+=" • "+buildingProductionPerHour(id,level).toLocaleString("fa-IR")+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
+        if(id==="housing")detail+=" • جمعیت "+Math.floor(state.population).toLocaleString("fa-IR")+" / ظرفیت "+(level?getHousingCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
+        if(id==="bank")detail+=" • مالیات "+(BANK_TAX_RATES[level]||0).toLocaleString("fa-IR")+" ارز / شهروند / ساعت";
+        if(id==="barracks")detail+=" • ظرفیت "+(level?getBarracksCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
+        return '<article class="building"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div><div class="building-detail">هزینه '+(level===0?"ساخت":"ارتقا به لول "+next.toLocaleString("fa-IR"))+': '+costText+'</div><button class="confirm economy-action" data-building="'+id+'" '+(level>=5?'disabled':'')+'>'+(level===0?"ساخت ساختمان":"ارتقا")+'</button></article>';
+      }).join("");
+      return '<h2 class="section-title">اقتصاد و موجودی منابع</h2><section class="region"><span class="name">موجودی منابع</span><div class="count" style="line-height:2">'+resources+'</div><div class="count">جمعیت کشور: '+Math.floor(state.population).toLocaleString("fa-IR")+'</div></section><h2 class="section-title">ساختمان‌ها و تولیدات</h2><div class="buildings">'+cards+'</div>';
+    }
+    function wireEconomyActions(country){
+      app.querySelectorAll(".economy-action").forEach(button=>button.addEventListener("click",()=>{
+        const id=button.dataset.building,b=ECONOMY_BUILDINGS[id];let state=getEconomyState(country);accrueEconomy(state);
+        const level=Number(state.levels[id])||0;if(level>=5)return;
+        const cost=level===0?b.cost:buildingUpgradeCost(id,level+1);
+        const missing=Object.entries(cost).filter(([r,n])=>(Number(state.resources[r])||0)<n);
+        if(missing.length){alert("منابع کافی نیست:\\n"+missing.map(([r,n])=>ECONOMY_RESOURCE_NAMES[r]+": "+n.toLocaleString("fa-IR")).join("\\n"));saveEconomyState(country,state);return}
+        Object.entries(cost).forEach(([r,n])=>state.resources[r]-=n);
+        state.levels[id]=level+1;state.lastUpdate=Date.now();saveEconomyState(country,state);showCountryPanel(country);
+      }));
+    }
+
     // هوش مصنوعی مستقل کشورها؛ همه کشورها از الگوی موجودی اولیه مشترک استفاده می‌کنند.
     const AI_STORAGE_KEY="zekaWarAIStates";
     const AI_TURN_INTERVAL=60000;
@@ -71,7 +152,7 @@
       {id:"barracks",name:"پادگان نظامی"}
     ];
     function createInitialCountryState(){
-      return {resources:{},buildings:{housing:0,food:0,power:0,iron:0,parts:0,military_factory:0,oil:0,barracks:0},military:{},militaryFactoryLevel:1};
+      return {resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0},buildings:{housing:0,food:0,power:0,iron:0,parts:0,military_factory:0,oil:0,barracks:0,gold_mine:0,bank:0},military:{},militaryFactoryLevel:1,population:1000};
     }
     function loadAIStates(){
       try{return JSON.parse(localStorage.getItem(AI_STORAGE_KEY)||"{}")||{};}catch(_){return {};}
@@ -187,12 +268,13 @@
       let factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem(factoryLevelKey))||1));
       const factoryPanel='<h2 class="section-title">کارخانه نظامی</h2><p class="capacity-note">لول فعلی کارخانه: <strong id="factoryLevelValue">'+factoryLevel+'</strong> از ۵</p><div class="buildings">'+militaryFactoryLevels.map(item=>'<article class="building" style="min-height:0;'+(item.level<=factoryLevel?'border-color:var(--green)':'opacity:.65')+'"><div class="building-top"><span>🏭</span><span>لول '+item.level+'</span>'+(item.level<=factoryLevel?'<span style="color:var(--green);font-size:11px"> • آزاد</span>':'<span style="color:var(--muted);font-size:11px"> • قفل</span>')+'</div><div class="building-detail">'+item.units.join('، ')+'</div></article>').join('')+'</div><div class="panel-actions"><button class="confirm" type="button" disabled>هزینه ارتقای لول بعداً تعیین می‌شود</button></div><p class="capacity-note">برد موشک‌ها محدودیت ندارد. تا زمان تعیین هزینه ارتقا، افزایش لول از داخل بازی غیرفعال است.</p>';
       const militaryPanel='<h2 class="section-title">مدیریت ظرفیت پادگان</h2><p class="capacity-note">ظرفیت هر پادگان ۵٬۰۰۰ واحد است. تعداد نیروها و تجهیزات را وارد کن؛ همه موارد از همین ظرفیت مشترک استفاده می‌کنند.</p><div class="military-summary"><div class="military-stat">ظرفیت کل<strong>۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong id="militaryUsed">۰</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong id="militaryFree">۵٬۰۰۰</strong></div></div><div id="militaryWarning" class="capacity-note" role="status">مجموع ظرفیت اشغال‌شده نباید از ۵٬۰۰۰ بیشتر شود.</div><div class="military-units">'+unitCards+'</div>';
-      app.innerHTML='<h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><h2 class="section-title">ساختمان‌ها و زیرساخت‌ها</h2><div class="buildings">'+buildingCards+'</div>'+factoryPanel+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><section class="region wide" style="margin-top:20px"><span class="name">🤖 هوش مصنوعی کشورهای جهان</span><span class="count" id="aiCountryStatus">کشورهای رقیب در حال برنامه‌ریزی مستقل هستند.</span></section><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
+      app.innerHTML='<h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p>'+renderEconomyPanel(name)+factoryPanel+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><section class="region wide" style="margin-top:20px"><span class="name">🤖 هوش مصنوعی کشورهای جهان</span><span class="count" id="aiCountryStatus">کشورهای رقیب در حال برنامه‌ریزی مستقل هستند.</span></section><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>'
       document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
       const aiCountryCount=allListedCountries().filter(country=>country!==name).length;
       const aiStatus=document.getElementById("aiCountryStatus");
       if(aiStatus)aiStatus.textContent=aiCountryCount.toLocaleString("fa-IR")+" کشور رقیب • تصمیم‌گیری مستقل هر ۶۰ ثانیه • برنامه‌ریزی فعال؛ اجرای ساخت پس از تعیین هزینه‌ها فعال می‌شود.";
 
+      wireEconomyActions(name);
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
       function refreshMilitaryCapacity(){
         let used=0;militaryInputs.forEach(input=>{const unit=militaryUnits.find(item=>item.id===input.dataset.unit);used+=Math.max(0,Math.floor(Number(input.value)||0))*unit.space});
