@@ -72,11 +72,15 @@
     function confirmCountry(name){
       chosen=name;
       app.innerHTML='<div class="selected"><div style="font-size:38px">🏳️</div><div>کشور انتخاب‌شده</div><strong>'+name+'</strong><p>آیا می‌خواهی بازی را با این کشور آغاز کنی؟</p><button class="confirm" id="confirm">تأیید انتخاب</button><br><button class="back" id="change">تغییر کشور</button></div>';
-      document.getElementById("confirm").onclick=()=>{localStorage.setItem("zekaWarCountry",chosen);app.innerHTML='<div class="selected"><div style="font-size:38px">✓</div><strong>'+chosen+'</strong><p>انتخاب کشور ثبت شد. صفحه اصلی بازی در مرحله بعد ساخته می‌شود.</p></div>'};
+      document.getElementById("confirm").onclick=()=>{localStorage.setItem("zekaWarCountry",chosen);showCountryPanel(chosen)};
       document.getElementById("change").onclick=()=>showRegions();
     }
+    function showCountryPanel(name){
+      app.innerHTML='<div class="step">پنل مدیریت کشور</div><h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><div class="regions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
+      document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
+    }
     const saved=localStorage.getItem("zekaWarCountry");
-    if(saved){app.innerHTML='<div class="selected"><div style="font-size:38px">🏳️</div><div>کشور فعلی تو</div><strong>'+saved+'</strong><p>انتخاب کشور قبلاً ثبت شده است.</p><button class="confirm" id="reset">انتخاب کشور جدید</button></div>';document.getElementById("reset").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()}}
+    if(saved){showCountryPanel(saved)}
     else showRegions();
   </script>
 </body>
