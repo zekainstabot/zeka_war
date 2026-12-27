@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Zeka War | انتخاب کشور</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--panel2:#1d2a3e;--line:#30415b;--text:#f4f6fb;--muted:#a9b5c8;--gold:#e5b95c;--gold2:#f3d58f;--green:#4db58a}
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#263b59 0,#111d30 48%,var(--bg) 100%);font-family:Tahoma,Arial,sans-serif;color:var(--text);display:grid;place-items:center;padding:22px}
+    button{font:inherit;cursor:pointer}
+    .shell{width:min(920px,100%);min-height:580px;border:1px solid #34445c;border-radius:22px;background:linear-gradient(145deg,rgba(26,39,58,.97),rgba(15,24,39,.98));box-shadow:0 24px 80px #0008;overflow:hidden}
+    header{padding:24px 28px 18px;text-align:center;border-bottom:1px solid #ffffff12}
+    .eyebrow{font-size:12px;color:var(--gold);letter-spacing:2px}.logo{font-size:clamp(28px,5vw,42px);font-weight:900;margin:7px 0}.subtitle{color:var(--muted);font-size:14px}
+    main{padding:26px;max-width:820px;margin:auto}.step{color:var(--gold2);font-size:13px;margin-bottom:8px}.heading{font-size:22px;font-weight:800;margin:0 0 8px}.hint{color:var(--muted);font-size:13px;margin:0 0 22px;line-height:1.8}
+    .regions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.region{background:linear-gradient(145deg,#202f45,#182538);border:1px solid var(--line);border-radius:14px;padding:17px;text-align:right;color:var(--text);transition:.18s;min-height:82px}.region:hover,.region:focus-visible{border-color:var(--gold);transform:translateY(-2px);outline:none;background:#293a53}.region .name{display:block;font-weight:800;font-size:15px}.region .count{display:block;color:var(--muted);font-size:12px;margin-top:8px}
+    .wide{grid-column:1/-1}.back{border:0;background:transparent;color:var(--gold2);padding:8px 0;margin-bottom:12px}.countries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.country{padding:13px 15px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);text-align:right}.country:hover,.country:focus-visible{border-color:var(--green);background:#243d42;outline:none}
+    .selected{border:1px solid #438e70;background:#16372f;border-radius:14px;padding:22px;text-align:center}.selected strong{display:block;font-size:25px;margin:10px}.selected p{color:#c1d9d0}.confirm{background:var(--gold);color:#182131;border:0;border-radius:10px;padding:12px 24px;font-weight:900;margin-top:12px}.confirm:hover{background:var(--gold2)}
+    .empty{color:var(--muted);padding:22px;text-align:center;border:1px dashed var(--line);border-radius:12px;line-height:1.8}
+    footer{border-top:1px solid #ffffff12;padding:15px 24px;text-align:center;color:#8492a8;font-size:11px}
+    @media(max-width:560px){body{padding:10px}.shell{min-height:calc(100vh - 20px);border-radius:16px}header{padding:22px 15px 16px}main{padding:20px 15px}.regions{grid-template-columns:1fr}.wide{grid-column:auto}.countries{grid-template-columns:1fr}.heading{font-size:19px}}
+  </style>
+</head>
+<body>
+  <section class="shell" aria-live="polite">
+    <header><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
+    <main id="app">
+      <div class="step">مرحله ۱ از ۲</div><h1 class="heading">کشورت را انتخاب کن</h1>
+      <p class="hint">ابتدا منطقه جغرافیایی را انتخاب کن تا فهرست کشورهای آن نمایش داده شود.</p>
+      <div class="regions" id="regions"></div>
+    </main>
+    <footer>ZEKA WAR — نسخه آزمایشی اولیه</footer>
+  </section>
+  <script>
+    // فهرست کامل کشورها و تعیین دقیق مناطق در مرحله بعد تکمیل می‌شود.
+    const regions = [
+      {name:"آسیای شرقی و جنوب شرقی",continent:"آسیا",count:19,flag:"🌏"},
+      {name:"آسیای غربی، مرکزی و جنوبی",continent:"آسیا",count:29,flag:"🌏"},
+      {name:"اروپای غربی و شمالی",continent:"اروپا",count:22,flag:"🌍"},
+      {name:"اروپای شرقی و جنوبی",continent:"اروپا",count:22,flag:"🌍"},
+      {name:"آفریقای شمالی و غربی",continent:"آفریقا",count:27,flag:"🌍"},
+      {name:"آفریقای مرکزی، شرقی و جنوبی",continent:"آفریقا",count:27,flag:"🌍"},
+      {name:"آمریکای شمالی",continent:"آمریکای شمالی",count:23,flag:"🌎"},
+      {name:"آمریکای جنوبی",continent:"آمریکای جنوبی",count:12,flag:"🌎"},
+      {name:"اقیانوسیه",continent:"اقیانوسیه",count:14,flag:"🌏"}
+    ];
+    const starterCountries = {
+      "آسیای شرقی و جنوب شرقی":["چین","ژاپن","کره جنوبی","کره شمالی","مغولستان","تایوان","ویتنام","تایلند","فیلیپین","اندونزی","مالزی","سنگاپور","کامبوج","لائوس","میانمار","برونئی","تیمور شرقی"],
+      "آسیای غربی، مرکزی و جنوبی":["ایران","عراق","ترکیه","عربستان سعودی","افغانستان","پاکستان","هند","بنگلادش","نپال","بوتان","سری‌لانکا","مالدیو","قزاقستان","ازبکستان","ترکمنستان","قرقیزستان","تاجیکستان","ارمنستان","آذربایجان","گرجستان","سوریه","لبنان","اردن","اسرائیل","فلسطین","یمن","عمان","امارات","قطر","بحرین","کویت"],
+      "اروپای غربی و شمالی":["آلمان","فرانسه","بریتانیا","ایرلند","هلند","بلژیک","لوکزامبورگ","سوئیس","اتریش","لیختن‌اشتاین","موناکو","دانمارک","سوئد","نروژ","فنلاند","ایسلند","استونی","لتونی","لیتوانی"],
+      "اروپای شرقی و جنوبی":["روسیه","اوکراین","بلاروس","لهستان","چک","اسلواکی","مجارستان","رومانی","بلغارستان","مولداوی","اسلوونی","کرواسی","بوسنی و هرزگوین","صربستان","مونته‌نگرو","کوزوو","آلبانی","مقدونیه شمالی","یونان","ایتالیا","اسپانیا","پرتغال","مالت","آندورا","سان‌مارینو","واتیکان"],
+      "آفریقای شمالی و غربی":["مصر","لیبی","تونس","الجزایر","مراکش","موریتانی","سنگال","گامبیا","گینه","گینه بیسائو","سیرالئون","لیبریا","ساحل عاج","غنا","توگو","بنین","بورکینافاسو","مالی","نیجر","نیجریه","کیپ ورد","سائوتومه و پرنسیپ"],
+      "آفریقای مرکزی، شرقی و جنوبی":["سودان","سودان جنوبی","اتیوپی","اریتره","جیبوتی","سومالی","کنیا","اوگاندا","رواندا","بوروندی","تانزانیا","جمهوری دموکراتیک کنگو","جمهوری کنگو","گابن","گینه استوایی","کامرون","چاد","آفریقای مرکزی","آنگولا","زامبیا","مالاوی","موزامبیک","زیمبابوه","نامیبیا","بوتسوانا","آفریقای جنوبی","لسوتو","اسواتینی","ماداگاسکار","موریس","سیشل","کومور"],
+      "آمریکای شمالی":["کانادا","ایالات متحده آمریکا","مکزیک","گواتمالا","بلیز","هندوراس","السالوادور","نیکاراگوئه","کاستاریکا","پاناما","کوبا","جامائیکا","هائیتی","جمهوری دومینیکن","باهاما","باربادوس","ترینیداد و توباگو","دومینیکا","گرنادا","سنت لوسیا","آنتیگوا و باربودا","سنت کیتس و نویس","سنت وینسنت و گرنادین‌ها"],
+      "آمریکای جنوبی":["برزیل","آرژانتین","شیلی","پرو","بولیوی","اکوادور","کلمبیا","ونزوئلا","گویان","سورینام","اروگوئه","پاراگوئه"],
+      "اقیانوسیه":["استرالیا","نیوزیلند","پاپوآ گینه نو","فیجی","جزایر سلیمان","وانواتو","ساموآ","تونگا","کیریباتی","تووالو","نائورو","پالائو","جزایر مارشال","ایالات فدرال میکرونزی"]
+    };
+    const app=document.getElementById("app");
+    let chosen=null;
+    function showRegions(){
+      app.innerHTML='<div class="step">مرحله ۱ از ۲</div><h1 class="heading">کشورت را انتخاب کن</h1><p class="hint">ابتدا منطقه جغرافیایی را انتخاب کن تا فهرست کشورهای آن نمایش داده شود.</p><div class="regions" id="regions"></div>';
+      const grid=document.getElementById("regions");
+      regions.forEach((r)=>{const b=document.createElement("button");b.className="region";b.innerHTML='<span class="name">'+r.flag+' '+r.name+'</span><span class="count">'+r.continent+' • '+r.count+' کشور در دسته‌بندی پیشنهادی</span>';b.addEventListener("click",()=>showCountries(r));grid.appendChild(b)});
+    }
+    function showCountries(region){
+      const list=starterCountries[region.name]||[];
+      app.innerHTML='<button class="back" id="back">← بازگشت به دسته‌بندی‌ها</button><div class="step">مرحله ۲ از ۲ • '+region.continent+'</div><h1 class="heading">'+region.name+'</h1><p class="hint">کشور موردنظرت را انتخاب کن.</p><div class="countries" id="countries"></div><p class="hint" style="margin-top:16px">فهرست کشورها در این نسخه اولیه است و در مرحله تکمیل اطلاعات جغرافیایی دقیق‌تر می‌شود.</p>';
+      document.getElementById("back").onclick=showRegions;
+      const holder=document.getElementById("countries");
+      list.forEach(name=>{const b=document.createElement("button");b.className="country";b.textContent=name;b.onclick=()=>confirmCountry(name);holder.appendChild(b)});
+    }
+    function confirmCountry(name){
+      chosen=name;
+      app.innerHTML='<div class="selected"><div style="font-size:38px">🏳️</div><div>کشور انتخاب‌شده</div><strong>'+name+'</strong><p>آیا می‌خواهی بازی را با این کشور آغاز کنی؟</p><button class="confirm" id="confirm">تأیید انتخاب</button><br><button class="back" id="change">تغییر کشور</button></div>';
+      document.getElementById("confirm").onclick=()=>{localStorage.setItem("zekaWarCountry",chosen);app.innerHTML='<div class="selected"><div style="font-size:38px">✓</div><strong>'+chosen+'</strong><p>انتخاب کشور ثبت شد. صفحه اصلی بازی در مرحله بعد ساخته می‌شود.</p></div>'};
+      document.getElementById("change").onclick=()=>showRegions();
+    }
+    const saved=localStorage.getItem("zekaWarCountry");
+    if(saved){app.innerHTML='<div class="selected"><div style="font-size:38px">🏳️</div><div>کشور فعلی تو</div><strong>'+saved+'</strong><p>انتخاب کشور قبلاً ثبت شده است.</p><button class="confirm" id="reset">انتخاب کشور جدید</button></div>';document.getElementById("reset").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()}}
+    else showRegions();
+  </script>
+</body>
+</html>
