@@ -171,6 +171,22 @@
       };
     }
 
+    let factoryProductionRefreshTimer=null;
+    function startFactoryProductionRefresh(country){
+      if(factoryProductionRefreshTimer!==null)clearInterval(factoryProductionRefreshTimer);
+      factoryProductionRefreshTimer=setInterval(()=>{
+        const queue=advanceFactoryProduction(country),partsJob=document.getElementById("partsJob"),soldierJob=document.getElementById("soldierJob");
+        const describe=job=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه";
+        if(partsJob)partsJob.textContent=describe(queue.parts);
+        if(soldierJob)soldierJob.textContent=describe(queue.military_factory);
+        const economy=getEconomyState(country);
+        const partsValue=document.getElementById("res-parts");
+        if(partsValue)partsValue.textContent=(Number(economy.resources.parts)||0).toLocaleString("fa-IR",{maximumFractionDigits:2});
+        const soldierInput=document.getElementById("mil-soldier");
+        if(soldierInput){const military=getMilitaryInventory(country);soldierInput.value=String(Math.max(0,Math.floor(Number(military.soldier)||0)));soldierInput.dispatchEvent(new Event("input",{bubbles:true}))}
+      },1000);
+    }
+
     function renderEconomyPanel(country){
       const state=getEconomyState(country);accrueEconomy(state);saveEconomyState(country,state);
       const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">'+label+': <strong id="res-'+id+'">'+(Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2})+'</strong></span>').join("");
@@ -336,6 +352,7 @@
 
       wireEconomyActions(name);
       wireFactoryProduction(name);
+      startFactoryProductionRefresh(name);
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
       function refreshMilitaryCapacity(){
         let used=0;militaryInputs.forEach(input=>{const unit=militaryUnits.find(item=>item.id===input.dataset.unit);used+=Math.max(0,Math.floor(Number(input.value)||0))*unit.space});
