@@ -83,7 +83,7 @@
         {icon:"⚡",name:"نیروگاه برق",detail:"تولید هر نیروگاه: ۳۰ برق در روز"},
         {icon:"🏭",name:"کارخانه آهن",detail:""},
         {icon:"⚙️",name:"کارخانه قطعات",detail:""},
-        {icon:"🏭",name:"کارخانه نظامی",detail:""},
+        {icon:"🏭",name:"کارخانه نظامی",detail:"۵ لول • تولید تجهیزات نظامی بر اساس لول"},
         {icon:"🛢️",name:"تأسیسات نفتی",detail:"تولید هر تأسیسات: ۵۰ نفت در روز"},
         {icon:"🪖",name:"پادگان نظامی",detail:"ظرفیت هر پادگان: ۵٬۰۰۰ واحد"}
       ];
@@ -99,9 +99,25 @@
       const militaryStorageKey="zekaWarMilitary_"+name;
       let militaryCounts={};try{militaryCounts=JSON.parse(localStorage.getItem(militaryStorageKey)||"{}")||{}}catch(_){militaryCounts={}}
       const unitCards=militaryUnits.map(unit=>'<div class="military-unit"><label for="mil-'+unit.id+'">'+unit.icon+' '+unit.name+' <span style="display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:4px">هر واحد: '+unit.space+' ظرفیت</span></label><input id="mil-'+unit.id+'" data-unit="'+unit.id+'" type="number" min="0" step="1" value="'+Math.max(0,Math.floor(Number(militaryCounts[unit.id])||0))+'" inputmode="numeric" aria-label="تعداد '+unit.name+'"></div>').join("");
+      const militaryFactoryLevels=[
+        {level:1,units:["سرباز","موشک عادی","توپخانه"]},
+        {level:2,units:["کامیون","تانک","پدافند"]},
+        {level:3,units:["هلیکوپتر","پهپاد","موشک اتمی"]},
+        {level:4,units:["جت جنگنده","موشک هیدروژنی"]},
+        {level:5,units:["هواپیمای رادارگریز"]}
+      ];
+      const factoryLevelKey="zekaWarMilitaryFactoryLevel_"+name;
+      let factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem(factoryLevelKey))||1));
+      const factoryPanel='<h2 class="section-title">کارخانه نظامی</h2><p class="capacity-note">لول فعلی کارخانه: <strong id="factoryLevelValue">'+factoryLevel+'</strong> از ۵</p><div class="buildings">'+militaryFactoryLevels.map(item=>'<article class="building" style="min-height:0;'+(item.level<=factoryLevel?'border-color:var(--green)':'opacity:.65')+'"><div class="building-top"><span>🏭</span><span>لول '+item.level+'</span>'+(item.level<=factoryLevel?'<span style="color:var(--green);font-size:11px"> • آزاد</span>':'<span style="color:var(--muted);font-size:11px"> • قفل</span>')+'</div><div class="building-detail">'+item.units.join('، ')+'</div></article>').join('')+'</div><div class="panel-actions"><button class="confirm" id="factoryUpgrade" '+(factoryLevel>=5?'disabled':'')+'>ارتقای کارخانه به لول '+Math.min(5,factoryLevel+1)+'</button></div><p class="capacity-note">هزینه ارتقا هنوز تعریف نشده؛ فعلاً این بخش فقط لول و تجهیزات آزادشده را نمایش می‌دهد.</p>';
       const militaryPanel='<h2 class="section-title">مدیریت ظرفیت پادگان</h2><p class="capacity-note">ظرفیت هر پادگان ۵٬۰۰۰ واحد است. تعداد نیروها و تجهیزات را وارد کن؛ همه موارد از همین ظرفیت مشترک استفاده می‌کنند.</p><div class="military-summary"><div class="military-stat">ظرفیت کل<strong>۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong id="militaryUsed">۰</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong id="militaryFree">۵٬۰۰۰</strong></div></div><div id="militaryWarning" class="capacity-note" role="status">مجموع ظرفیت اشغال‌شده نباید از ۵٬۰۰۰ بیشتر شود.</div><div class="military-units">'+unitCards+'</div>';
-      app.innerHTML='<div class="step">پنل مدیریت کشور</div><h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><h2 class="section-title">ساختمان‌ها و زیرساخت‌ها</h2><div class="buildings">'+buildingCards+'</div>'+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
+      app.innerHTML_PLACEHOLDER<h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p><h2 class="section-title">ساختمان‌ها و زیرساخت‌ها</h2><div class="buildings">'+buildingCards+'</div>'+factoryPanel+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>';
       document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
+      document.getElementById("factoryUpgrade").onclick=()=>{
+        if(factoryLevel>=5)return;
+        factoryLevel++;
+        localStorage.setItem(factoryLevelKey,String(factoryLevel));
+        showCountryPanel(name);
+      };
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
       function refreshMilitaryCapacity(){
         let used=0;militaryInputs.forEach(input=>{const unit=militaryUnits.find(item=>item.id===input.dataset.unit);used+=Math.max(0,Math.floor(Number(input.value)||0))*unit.space});
