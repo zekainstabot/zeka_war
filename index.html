@@ -140,18 +140,21 @@
       const economy=getEconomyState(country),queue=advanceFactoryProduction(country),partsLevel=Number(economy.levels.parts)||0,militaryLevel=Number(economy.levels.military_factory)||0;
       const jobText=(job)=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه";
       return '<h2 class="section-title">خطوط تولید دستی</h2><div class="buildings">'+
-        '<article class="building"><div class="building-top"><span class="building-icon">⚙️</span><span>کارخانه قطعات</span></div><div class="building-detail">'+(partsLevel?'تولید قطعه با سفارش بازیکن':'ابتدا کارخانه قطعات را بساز.')+'</div><label class="building-detail" for="partsQuantity">تعداد قطعه</label><input id="partsQuantity" type="number" min="1" step="1" value="1" '+(!partsLevel||queue.parts?'disabled':'')+'><label class="building-detail" for="partsMinutes">زمان تولید هر قطعه (دقیقه)</label><input id="partsMinutes" type="number" min="0.1" step="0.1" placeholder="زمان را تعیین کن" '+(!partsLevel||queue.parts?'disabled':'')+'><button class="confirm" id="startParts" '+(!partsLevel||queue.parts?'disabled':'')+'>شروع تولید قطعات</button><div class="building-detail" id="partsJob">'+jobText(queue.parts)+'</div></article>'+
+        '<article class="building"><div class="building-top"><span class="building-icon">⚙️</span><span>کارخانه قطعات</span></div><div class="building-detail">'+(partsLevel?'تولید قطعه با سفارش بازیکن':'ابتدا کارخانه قطعات را بساز.')+'</div><label class="building-detail" for="partsQuantity">تعداد قطعه</label><input id="partsQuantity" type="number" min="1" step="1" value="1" '+(!partsLevel||queue.parts?'disabled':'')+'><div class="building-detail">زمان تولید هر قطعه: ۱ دقیقه • هزینه هر قطعه: ۱ آهن</div><button class="confirm" id="startParts" '+(!partsLevel||queue.parts?'disabled':'')+'>شروع تولید قطعات</button><div class="building-detail" id="partsJob">'+jobText(queue.parts)+'</div></article>'+
         '<article class="building"><div class="building-top"><span class="building-icon">🏭</span><span>کارخانه نظامی</span></div><div class="building-detail">'+(militaryLevel?'تولید تجهیزات با سفارش بازیکن':'ابتدا کارخانه نظامی را بساز.')+'</div><label class="building-detail" for="soldierQuantity">تعداد سرباز</label><input id="soldierQuantity" type="number" min="1" step="1" value="1" '+(!militaryLevel||queue.military_factory?'disabled':'')+'><div class="building-detail">زمان تولید هر سرباز: ۱ دقیقه • اشغال ظرفیت: ۱ واحد</div><button class="confirm" id="startSoldiers" '+(!militaryLevel||queue.military_factory?'disabled':'')+'>شروع تولید سرباز</button><div class="building-detail" id="soldierJob">'+jobText(queue.military_factory)+'</div></article></div>';
     }
     function wireFactoryProduction(country){
       const partsButton=document.getElementById("startParts");
       if(partsButton)partsButton.onclick=()=>{
-        const quantity=Math.floor(Number(document.getElementById("partsQuantity").value)||0),minutes=Number(document.getElementById("partsMinutes").value);
+        const quantity=Math.floor(Number(document.getElementById("partsQuantity").value)||0);
         const queue=advanceFactoryProduction(country),economy=getEconomyState(country);
         if(!Number(economy.levels.parts)){alert("ابتدا کارخانه قطعات را بساز.");return}
         if(queue.parts){alert("خط تولید قطعات مشغول است.");return}
-        if(quantity<1||!Number.isFinite(minutes)||minutes<=0){alert("تعداد و زمان معتبر برای هر قطعه وارد کن.");return}
-        queue.parts={remaining:quantity,completed:0,unitMs:minutes*60000,nextAt:Date.now()+minutes*60000};
+        if(quantity<1){alert("تعداد قطعات باید حداقل ۱ باشد.");return}
+        const ironCost=quantity,availableIron=Number(economy.resources.iron)||0;
+        if(availableIron<ironCost){alert("آهن کافی نیست. برای "+quantity+" قطعه، "+ironCost+" آهن لازم است.");return}
+        economy.resources.iron-=ironCost;saveEconomyState(country,economy);
+        queue.parts={remaining:quantity,completed:0,unitMs:60000,nextAt:Date.now()+60000};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
       const soldierButton=document.getElementById("startSoldiers");
