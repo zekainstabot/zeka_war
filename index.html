@@ -136,18 +136,46 @@
     function getHousingCapacity(level){let n=40000;for(let i=2;i<=level;i++)n=ceilResource(n*1.15);return n}
     function getBarracksCapacity(level){let n=5000;for(let i=2;i<=level;i++)n=ceilResource(n*1.20);return n}
     function getAirportCapacity(level){const n=Math.max(0,Math.min(5,Math.floor(Number(level)||0)));return {fighter:n,stealth:n}}
-    function accrueEconomy(state,now=Date.now()){
+    function getProvinceEconomicConditionRatio(country,id,now=Date.now()){
+      const data=loadProvinceCountry(country);
+      advanceProvinceRepairs(data,now);
+      let total=0,count=0;
+      data.provinces.forEach(province=>{
+        const level=Number(province.levels?.[id])||0;
+        if(level<1)return;
+        const condition=province.buildingCondition?.[id];
+        const max=getBuildingMaxHp(id,level);
+        const ratio=condition?Math.max(0,Math.min(1,(Number(condition.hp)||0)/max)):1;
+        total+=ratio;count++;
+      });
+      saveProvinceCountry(country,data);
+      return count?total/count:1;
+    }
+    function effectiveBuildingProductionPerHour(country,id,now=Date.now()){
+      const level=Number(getEconomyState(country).levels[id])||0;
+      return buildingProductionPerHour(id,level)*getProvinceEconomicConditionRatio(country,id,now);
+    }
+    function accrueEconomy(state,now=Date.now(),country=null){
       advanceBuildingRepairs(state,now);
       const elapsed=Math.max(0,Math.min(30*24*3600000,now-(Number(state.lastUpdate)||now))),hours=elapsed/3600000;
       if(hours<=0)return state;
       Object.keys(ECONOMY_BUILDINGS).forEach(id=>{
-        const level=Number(state.levels[id])||0,b=ECONOMY_BUILDINGS[id],condition=state.buildingCondition?.[id];
-        if(level>0&&b.auto&&b.resource){const ratio=condition?.repairUntil?getBuildingConditionRatio(id,level,condition):1;state.resources[b.resource]=(Number(state.resources[b.resource])||0)+buildingProductionPerHour(id,level)*ratio*hours;}
+        const level=Number(state.levels[id])||0,b=ECONOMY_BUILDINGS[id];
+        if(level>0&&b.auto&&b.resource){
+          const ratio=country?getProvinceEconomicConditionRatio(country,id,now):(state.buildingCondition?.[id]?.repairUntil?getBuildingConditionRatio(id,level,state.buildingCondition[id]):1);
+          state.resources[b.resource]=(Number(state.resources[b.resource])||0)+buildingProductionPerHour(id,level)*ratio*hours;
+        }
       });
       const bankLevel=Number(state.levels.bank)||0;
-      if(bankLevel>0){const c=state.buildingCondition?.bank,ratio=c?.repairUntil?getBuildingConditionRatio("bank",bankLevel,c):1;state.resources.currency+=(Number(state.population)||0)*BANK_TAX_RATES[bankLevel]*ratio*hours;}
+      if(bankLevel>0){
+        const ratio=country?getProvinceEconomicConditionRatio(country,"bank",now):(state.buildingCondition?.bank?.repairUntil?getBuildingConditionRatio("bank",bankLevel,state.buildingCondition.bank):1);
+        state.resources.currency+=(Number(state.population)||0)*BANK_TAX_RATES[bankLevel]*ratio*hours;
+      }
       const housingLevel=Number(state.levels.housing)||0;
-      if(housingLevel>0&&state.population<getHousingCapacity(housingLevel)){const c=state.buildingCondition?.housing,ratio=c?.repairUntil?getBuildingConditionRatio("housing",housingLevel,c):1;state.population=Math.min(getHousingCapacity(housingLevel),state.population*Math.pow(1+housingLevel/100*ratio,hours));}
+      if(housingLevel>0&&state.population<getHousingCapacity(housingLevel)){
+        const ratio=country?getProvinceEconomicConditionRatio(country,"housing",now):(state.buildingCondition?.housing?.repairUntil?getBuildingConditionRatio("housing",housingLevel,state.buildingCondition.housing):1);
+        state.population=Math.min(getHousingCapacity(housingLevel),state.population*Math.pow(1+housingLevel/100*ratio,hours));
+      }
       state.lastUpdate=now;return state;
     }
     const FACTORY_QUEUE_PREFIX="zekaWarFactoryQueue_";
@@ -306,25 +334,25 @@
         if(militaryJob)militaryJob.textContent=describe(queue.military_factory);
         const military=getMilitaryInventory(country);
         document.querySelectorAll("[data-unit]").forEach(input=>{if(document.activeElement!==input)input.value=String(Math.max(0,Math.floor(Number(military[input.dataset.unit])||0)))});
-        const economy=getEconomyState(country);
+        const economy=getEconomyState(country);accrueEconomy(economy,Date.now(),country);saveEconomyState(country,economy);
         const partsValue=document.getElementById("res-parts");
-        if(partsValue)partsValue.textContent=(Number(economy.resources.parts)||0).toLocaleString("fa-IR",{maximumFractionDigits:2});
+        if(partsValue)partsValue.textContent=(Number(economy.resources.parts)||0).toLocaleString("fa-IR",{maximumFractionDigits:2});\n        Object.keys(ECONOMY_RESOURCE_NAMES).forEach(id=>{const el=document.getElementById("res-"+id);if(el)el.textContent=(Number(economy.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2})});\n        const populationLabel=document.querySelector("#app .region .count");
         const soldierInput=document.getElementById("mil-soldier");
         if(soldierInput){const military=getMilitaryInventory(country);soldierInput.value=String(Math.max(0,Math.floor(Number(military.soldier)||0)));soldierInput.dispatchEvent(new Event("input",{bubbles:true}))}
       },1000);
     }
 
     function renderEconomyPanel(country){
-      const state=getEconomyState(country);accrueEconomy(state);saveEconomyState(country,state);
+      const state=getEconomyState(country);accrueEconomy(state,Date.now(),country);saveEconomyState(country,state);
       const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">'+label+': <strong id="res-'+id+'">'+(Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2})+'</strong></span>').join("");
       advanceBuildingRepairs(state);
       const cards=Object.entries(ECONOMY_BUILDINGS).map(([id,b])=>{
         const level=Number(state.levels[id])||0,next=level+1,cost=level===0?b.cost:buildingUpgradeCost(id,next),condition=state.buildingCondition?.[id]||null,repairing=!!(condition&&condition.repairUntil),hpText=level>0?(repairing?"در حال تعمیر • پایان: "+new Date(condition.repairUntil).toLocaleString("fa-IR")+" • پس از تعمیر: لول "+Math.max(1,level-2).toLocaleString("fa-IR"):"جان: "+Math.ceil(condition?.hp??getBuildingMaxHp(id,level)).toLocaleString("fa-IR")+" / "+getBuildingMaxHp(id,level).toLocaleString("fa-IR")):"";
         const costText=Object.entries(cost).map(([r,v])=>ECONOMY_RESOURCE_NAMES[r]+": "+v.toLocaleString("fa-IR")).join(" • ");
         let detail=b.auto?"تولید خودکار":"تولید با دستور بازیکن";
-        if(b.resource&&level>0)detail+=" • "+buildingProductionPerHour(id,level).toLocaleString("fa-IR")+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
+        if(b.resource&&level>0)detail+=" • "+effectiveBuildingProductionPerHour(country,id).toLocaleString("fa-IR",{maximumFractionDigits:2})+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
         if(id==="housing")detail+=" • جمعیت "+Math.floor(state.population).toLocaleString("fa-IR")+" / ظرفیت "+(level?getHousingCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
-        if(id==="bank")detail+=" • مالیات "+(BANK_TAX_RATES[level]||0).toLocaleString("fa-IR")+" ارز / شهروند / ساعت";
+        if(id==="bank")detail+=" • مالیات "+((BANK_TAX_RATES[level]||0)*getProvinceEconomicConditionRatio(country,"bank")).toLocaleString("fa-IR",{maximumFractionDigits:3})+" ارز / شهروند / ساعت";
         if(id==="barracks")detail+=" • ظرفیت "+(level?getBarracksCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
         if(id==="airport"){const capacity=getAirportCapacity(level);detail+=" • ظرفیت استقرار: "+(level?capacity.fighter.toLocaleString("fa-IR")+" جت جنگنده + "+capacity.stealth.toLocaleString("fa-IR")+" رادارگریز":"ساخته نشده");}
         return '<article class="building"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div>'+(hpText?'<div class="building-detail">'+hpText+'</div>':'')+'<div class="building-detail">هزینه '+(level===0?"ساخت":"ارتقا به لول "+next.toLocaleString("fa-IR"))+': '+costText+'</div><button class="confirm economy-action" data-building="'+id+'" '+(level>=5||repairing?'disabled':'')+'>'+(repairing?"در حال تعمیر":level===0?"ساخت ساختمان":"ارتقا")+'</button></article>';
