@@ -141,9 +141,9 @@
       if(id==="housing")return Math.max(0,level)/100;
       return buildingProductionPerHour(id,level);
     }
-    function getProvinceEconomicConditionRatio(country,id,now=Date.now(),referenceLevel=null){
-      const data=loadProvinceCountry(country);
-      advanceProvinceRepairs(data,now);
+    function getProvinceEconomicConditionRatio(country,id,now=Date.now(),referenceLevel=null,provinceData=null){
+      const data=provinceData||loadProvinceCountry(country);
+      if(!provinceData)advanceProvinceRepairs(data,now);
       let total=0,count=0;
       data.provinces.forEach(province=>{
         const level=Number(province.levels?.[id])||0;
@@ -155,7 +155,7 @@
         const levelRatio=referenceLevel===null||baseRate<=0?1:provinceRate/baseRate;
         total+=healthRatio*levelRatio;count++;
       });
-      saveProvinceCountry(country,data);
+      if(!provinceData)saveProvinceCountry(country,data);
       return count?total/count:1;
     }
     function effectiveBuildingProductionPerHour(country,id,now=Date.now()){
@@ -166,23 +166,26 @@
       advanceBuildingRepairs(state,now);
       const elapsed=Math.max(0,Math.min(30*24*3600000,now-(Number(state.lastUpdate)||now))),hours=elapsed/3600000;
       if(hours<=0)return state;
+      const provinceData=country?loadProvinceCountry(country):null;
+      if(provinceData)advanceProvinceRepairs(provinceData,now);
       Object.keys(ECONOMY_BUILDINGS).forEach(id=>{
         const level=Number(state.levels[id])||0,b=ECONOMY_BUILDINGS[id];
         if(level>0&&b.auto&&b.resource){
-          const ratio=country?getProvinceEconomicConditionRatio(country,id,now,level):(state.buildingCondition?.[id]?.repairUntil?getBuildingConditionRatio(id,level,state.buildingCondition[id]):1);
+          const ratio=country?getProvinceEconomicConditionRatio(country,id,now,level,provinceData):(state.buildingCondition?.[id]?.repairUntil?getBuildingConditionRatio(id,level,state.buildingCondition[id]):1);
           state.resources[b.resource]=(Number(state.resources[b.resource])||0)+buildingProductionPerHour(id,level)*ratio*hours;
         }
       });
       const bankLevel=Number(state.levels.bank)||0;
       if(bankLevel>0){
-        const ratio=country?getProvinceEconomicConditionRatio(country,"bank",now,bankLevel):(state.buildingCondition?.bank?.repairUntil?getBuildingConditionRatio("bank",bankLevel,state.buildingCondition.bank):1);
+        const ratio=country?getProvinceEconomicConditionRatio(country,"bank",now,bankLevel,provinceData):(state.buildingCondition?.bank?.repairUntil?getBuildingConditionRatio("bank",bankLevel,state.buildingCondition.bank):1);
         state.resources.currency+=(Number(state.population)||0)*BANK_TAX_RATES[bankLevel]*ratio*hours;
       }
       const housingLevel=Number(state.levels.housing)||0;
       if(housingLevel>0&&state.population<getHousingCapacity(housingLevel)){
-        const ratio=country?getProvinceEconomicConditionRatio(country,"housing",now,housingLevel):(state.buildingCondition?.housing?.repairUntil?getBuildingConditionRatio("housing",housingLevel,state.buildingCondition.housing):1);
+        const ratio=country?getProvinceEconomicConditionRatio(country,"housing",now,housingLevel,provinceData):(state.buildingCondition?.housing?.repairUntil?getBuildingConditionRatio("housing",housingLevel,state.buildingCondition.housing):1);
         state.population=Math.min(getHousingCapacity(housingLevel),state.population*Math.pow(1+housingLevel/100*ratio,hours));
       }
+      if(provinceData)saveProvinceCountry(country,provinceData);
       state.lastUpdate=now;return state;
     }
     const FACTORY_QUEUE_PREFIX="zekaWarFactoryQueue_";
