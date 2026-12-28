@@ -533,7 +533,6 @@
       runAllAICountryTurns();
       aiTurnTimer=setInterval(runAllAICountryTurns,AI_TURN_INTERVAL);
     }
-    startCountryAI();
     const app=document.getElementById("app");
     let chosen=null;
     function showRegions(){
@@ -1025,6 +1024,8 @@
       }));
       refreshMilitaryCapacity();
     }
+    // Start AI only after province, economy, production and mission systems are initialized.
+    startCountryAI();
     // One global game clock: battles and air missions continue while the player changes panels/countries.
     setInterval(()=>{
       const countries=allListedCountries();
