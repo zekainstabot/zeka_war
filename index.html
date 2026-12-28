@@ -222,7 +222,7 @@
         const job=queue[factory];if(!job||!job.remaining)return;
         const ratio=getProvinceEconomicConditionRatio(country,factory,now,Number(economy.levels[factory])||1,provinceData);
         if(job.prepaid===undefined)job.prepaid=true;
-        const previous=Number(job.lastTickAt)||Math.min(now,Number(job.nextAt)||now);
+        const previous=Number.isFinite(Number(job.lastTickAt))&&Number(job.lastTickAt)>0?Number(job.lastTickAt):(Number.isFinite(Number(job.progressMs))?now:(Number(job.nextAt)>0?Number(job.nextAt)-Number(job.unitMs||0):now));
         const elapsed=Math.max(0,now-previous);job.lastTickAt=now;
         if(ratio>0&&elapsed>0){
           job.progressMs=(Number(job.progressMs)||0)+elapsed*ratio;
@@ -254,7 +254,7 @@
     }
     function productionPanelMarkup(country){
       const economy=getEconomyState(country),queue=advanceFactoryProduction(country),partsLevel=Number(economy.levels.parts)||0,militaryLevel=Number(economy.levels.military_factory)||0;
-      const jobText=(job)=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه";
+      const jobText=(job)=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/1000).toLocaleString("fa-IR")+" ثانیه"+(job.blockedResource?" • توقف: کمبود "+(ECONOMY_RESOURCE_NAMES[job.blockedResource]||job.blockedResource):job.conditionRatio===0?" • توقف: کارخانه‌ها در حال تعمیر":" • بازده سلامت: "+Math.round((job.conditionRatio??1)*100)+"٪");
       const unitTypes=[
         {id:"soldier",name:"سرباز",space:1,level:1},{id:"truck",name:"کامیون",space:3,level:2},
         {id:"tank",name:"تانک",space:5,level:2},{id:"helicopter",name:"هلیکوپتر",space:7,level:3},
@@ -361,7 +361,7 @@
       if(factoryProductionRefreshTimer!==null)clearInterval(factoryProductionRefreshTimer);
       factoryProductionRefreshTimer=setInterval(()=>{
         const queue=advanceFactoryProduction(country),partsJob=document.getElementById("partsJob"),militaryJob=document.getElementById("militaryJob");
-        const describe=job=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/60000).toLocaleString("fa-IR")+" دقیقه";
+        const describe=job=>!job?"در حال حاضر سفارشی در صف نیست.":"باقی‌مانده: "+job.remaining.toLocaleString("fa-IR")+" واحد • تکمیل‌شده: "+(job.completed||0).toLocaleString("fa-IR")+" • زمان هر واحد: "+Math.ceil(job.unitMs/60000).toLocaleString("fa-IR")+" دقیقه"+(job.blockedResource?" • توقف: کمبود "+(ECONOMY_RESOURCE_NAMES[job.blockedResource]||job.blockedResource):job.conditionRatio===0?" • توقف: کارخانه‌ها در حال تعمیر":" • بازده سلامت: "+Math.round((job.conditionRatio??1)*100)+"٪");
         if(partsJob)partsJob.textContent=describe(queue.parts);
         if(militaryJob)militaryJob.textContent=describe(queue.military_factory);
         const military=getMilitaryInventory(country);
