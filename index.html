@@ -136,24 +136,31 @@
     function getHousingCapacity(level){let n=40000;for(let i=2;i<=level;i++)n=ceilResource(n*1.15);return n}
     function getBarracksCapacity(level){let n=5000;for(let i=2;i<=level;i++)n=ceilResource(n*1.20);return n}
     function getAirportCapacity(level){const n=Math.max(0,Math.min(5,Math.floor(Number(level)||0)));return {fighter:n,stealth:n}}
-    function getProvinceEconomicConditionRatio(country,id,now=Date.now()){
+    function getBuildingEconomicRate(id,level){
+      if(id==="bank")return BANK_TAX_RATES[level]||0;
+      if(id==="housing")return Math.max(0,level)/100;
+      return buildingProductionPerHour(id,level);
+    }
+    function getProvinceEconomicConditionRatio(country,id,now=Date.now(),referenceLevel=null){
       const data=loadProvinceCountry(country);
       advanceProvinceRepairs(data,now);
       let total=0,count=0;
       data.provinces.forEach(province=>{
         const level=Number(province.levels?.[id])||0;
         if(level<1)return;
-        const condition=province.buildingCondition?.[id];
-        const max=getBuildingMaxHp(id,level);
-        const ratio=condition?Math.max(0,Math.min(1,(Number(condition.hp)||0)/max)):1;
-        total+=ratio;count++;
+        const condition=province.buildingCondition?.[id],max=getBuildingMaxHp(id,level);
+        const healthRatio=condition?Math.max(0,Math.min(1,(Number(condition.hp)||0)/max)):1;
+        const baseRate=referenceLevel===null?0:getBuildingEconomicRate(id,referenceLevel);
+        const provinceRate=referenceLevel===null?baseRate:getBuildingEconomicRate(id,level);
+        const levelRatio=referenceLevel===null||baseRate<=0?1:provinceRate/baseRate;
+        total+=healthRatio*levelRatio;count++;
       });
       saveProvinceCountry(country,data);
       return count?total/count:1;
     }
     function effectiveBuildingProductionPerHour(country,id,now=Date.now()){
       const level=Number(getEconomyState(country).levels[id])||0;
-      return buildingProductionPerHour(id,level)*getProvinceEconomicConditionRatio(country,id,now);
+      return buildingProductionPerHour(id,level)*getProvinceEconomicConditionRatio(country,id,now,level);
     }
     function accrueEconomy(state,now=Date.now(),country=null){
       advanceBuildingRepairs(state,now);
@@ -162,18 +169,18 @@
       Object.keys(ECONOMY_BUILDINGS).forEach(id=>{
         const level=Number(state.levels[id])||0,b=ECONOMY_BUILDINGS[id];
         if(level>0&&b.auto&&b.resource){
-          const ratio=country?getProvinceEconomicConditionRatio(country,id,now):(state.buildingCondition?.[id]?.repairUntil?getBuildingConditionRatio(id,level,state.buildingCondition[id]):1);
+          const ratio=country?getProvinceEconomicConditionRatio(country,id,now,level):(state.buildingCondition?.[id]?.repairUntil?getBuildingConditionRatio(id,level,state.buildingCondition[id]):1);
           state.resources[b.resource]=(Number(state.resources[b.resource])||0)+buildingProductionPerHour(id,level)*ratio*hours;
         }
       });
       const bankLevel=Number(state.levels.bank)||0;
       if(bankLevel>0){
-        const ratio=country?getProvinceEconomicConditionRatio(country,"bank",now):(state.buildingCondition?.bank?.repairUntil?getBuildingConditionRatio("bank",bankLevel,state.buildingCondition.bank):1);
+        const ratio=country?getProvinceEconomicConditionRatio(country,"bank",now,bankLevel):(state.buildingCondition?.bank?.repairUntil?getBuildingConditionRatio("bank",bankLevel,state.buildingCondition.bank):1);
         state.resources.currency+=(Number(state.population)||0)*BANK_TAX_RATES[bankLevel]*ratio*hours;
       }
       const housingLevel=Number(state.levels.housing)||0;
       if(housingLevel>0&&state.population<getHousingCapacity(housingLevel)){
-        const ratio=country?getProvinceEconomicConditionRatio(country,"housing",now):(state.buildingCondition?.housing?.repairUntil?getBuildingConditionRatio("housing",housingLevel,state.buildingCondition.housing):1);
+        const ratio=country?getProvinceEconomicConditionRatio(country,"housing",now,housingLevel):(state.buildingCondition?.housing?.repairUntil?getBuildingConditionRatio("housing",housingLevel,state.buildingCondition.housing):1);
         state.population=Math.min(getHousingCapacity(housingLevel),state.population*Math.pow(1+housingLevel/100*ratio,hours));
       }
       state.lastUpdate=now;return state;
@@ -353,7 +360,7 @@
         let detail=b.auto?"تولید خودکار":"تولید با دستور بازیکن";
         if(b.resource&&level>0)detail+=" • "+effectiveBuildingProductionPerHour(country,id).toLocaleString("fa-IR",{maximumFractionDigits:2})+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
         if(id==="housing")detail+=" • جمعیت "+Math.floor(state.population).toLocaleString("fa-IR")+" / ظرفیت "+(level?getHousingCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
-        if(id==="bank")detail+=" • مالیات "+((BANK_TAX_RATES[level]||0)*getProvinceEconomicConditionRatio(country,"bank")).toLocaleString("fa-IR",{maximumFractionDigits:3})+" ارز / شهروند / ساعت";
+        if(id==="bank")detail+=" • مالیات "+((BANK_TAX_RATES[level]||0)*getProvinceEconomicConditionRatio(country,"bank",Date.now(),level)).toLocaleString("fa-IR",{maximumFractionDigits:3})+" ارز / شهروند / ساعت";
         if(id==="barracks")detail+=" • ظرفیت "+(level?getBarracksCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
         if(id==="airport"){const capacity=getAirportCapacity(level);detail+=" • ظرفیت استقرار: "+(level?capacity.fighter.toLocaleString("fa-IR")+" جت جنگنده + "+capacity.stealth.toLocaleString("fa-IR")+" رادارگریز":"ساخته نشده");}
         return '<article class="building"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div>'+(hpText?'<div class="building-detail">'+hpText+'</div>':'')+'<div class="building-detail">هزینه '+(level===0?"ساخت":"ارتقا به لول "+next.toLocaleString("fa-IR"))+': '+costText+'</div><button class="confirm economy-action" data-building="'+id+'" '+(level>=5||repairing?'disabled':'')+'>'+(repairing?"در حال تعمیر":level===0?"ساخت ساختمان":"ارتقا")+'</button></article>';
