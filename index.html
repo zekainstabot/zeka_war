@@ -511,7 +511,7 @@
           if(targetChoice&&launchMissileMission(countryName,targetChoice.country,targetChoice.province,targetChoice.building,ready,now))action={type:"missile_strike",target:ready,label:"شلیک موشک به "+targetChoice.country,status:"launched"};
         }
       }
-      saveEconomyState(countryName,economy);saveProvinceCountry(countryName,provinceData);
+      saveEconomyState(countryName,economy);if(action?.type==="upgrade")saveProvinceCountry(countryName,provinceData);
       ai.turns=(Number(ai.turns)||0)+1;ai.lastTurn=now;ai.lastDecision=action?.label||"تأمین منابع و انتظار برای تکمیل تولید";
       ai.pendingAction=action||{type:"wait",target:null,label:ai.lastDecision,status:"waiting_for_resources"};return state;
     }
