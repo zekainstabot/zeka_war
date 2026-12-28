@@ -208,20 +208,48 @@
       localStorage.setItem(MILITARY_STORAGE_PREFIX+country,JSON.stringify(inventory));
       return true;
     }
+    function getFactoryProductionCosts(unitId){
+      return ({soldier:{currency:10,gold:1,food:10},truck:{currency:30,gold:15,parts:1,iron:5},tank:{currency:40,gold:30,parts:7,iron:10},helicopter:{currency:50,gold:40,parts:15,iron:15},drone:{currency:40,gold:40,parts:15,iron:10},fighter:{currency:70,gold:60,parts:20,iron:20},stealth:{currency:80,gold:80,parts:30,iron:30},air_defense:{currency:30,gold:30,parts:10,iron:20},artillery:{currency:20,gold:20,parts:7,iron:10},normal_missile:{currency:10,gold:10,parts:2,iron:5},atomic_missile:{currency:30,gold:30,parts:5,iron:10},hydrogen_missile:{currency:40,gold:40,parts:10,iron:15}})[unitId]||{};
+    }
+    function getFactoryConditionRatio(country,factory,now=Date.now()){
+      return getProvinceEconomicConditionRatio(country,factory,now,Number(getEconomyState(country).levels[factory])||1);
+    }
     function advanceFactoryProduction(country,now=Date.now()){
-      const queue=getFactoryQueue(country);let economy=getEconomyState(country),changed=false;
-      const military=getMilitaryInventory(country);
+      const queue=getFactoryQueue(country);let economy=getEconomyState(country),economyChanged=false,queueChanged=false,militaryChanged=false;
+      const military=getMilitaryInventory(country),provinceData=loadProvinceCountry(country);
+      advanceProvinceRepairs(provinceData,now);
       ["parts","military_factory"].forEach(factory=>{
-        const job=queue[factory];if(!job||!job.remaining||!job.nextAt)return;
-        let guard=0;
-        while(job.remaining>0&&now>=job.nextAt&&guard++<10000){
-          if(factory==="parts")economy.resources.parts=(Number(economy.resources.parts)||0)+1;
-          else {const unitId=job.unitId||"soldier";military[unitId]=(Number(military[unitId])||0)+1;}
-          job.remaining--;job.completed=(Number(job.completed)||0)+1;job.nextAt+=job.unitMs;changed=true;
+        const job=queue[factory];if(!job||!job.remaining)return;
+        const ratio=getProvinceEconomicConditionRatio(country,factory,now,Number(economy.levels[factory])||1,provinceData);
+        if(job.prepaid===undefined)job.prepaid=true;
+        const previous=Number(job.lastTickAt)||Math.min(now,Number(job.nextAt)||now);
+        const elapsed=Math.max(0,now-previous);job.lastTickAt=now;
+        if(ratio>0&&elapsed>0){
+          job.progressMs=(Number(job.progressMs)||0)+elapsed*ratio;
+          let guard=0;
+          while(job.remaining>0&&job.progressMs>=job.unitMs&&guard++<10000){
+            let cost={};
+            if(!job.prepaid){
+              cost=factory==="parts"?{iron:1}:getFactoryProductionCosts(job.unitId||"soldier");
+              const missing=Object.entries(cost).filter(([id,n])=>(Number(economy.resources[id])||0)<n);
+              if(missing.length){job.blockedResource=missing[0][0];break}
+              Object.entries(cost).forEach(([id,n])=>economy.resources[id]-=n);
+              economyChanged=true;
+            }
+            if(factory==="parts")economy.resources.parts=(Number(economy.resources.parts)||0)+1;
+            else {const unitId=job.unitId||"soldier";military[unitId]=(Number(military[unitId])||0)+1;militaryChanged=true}
+            job.progressMs-=job.unitMs;job.remaining--;job.completed=(Number(job.completed)||0)+1;job.blockedResource=null;queueChanged=true;
+          }
         }
-        if(job.remaining<=0)queue[factory]=null;
+        job.conditionRatio=ratio;
+        job.nextAt=ratio>0?now+Math.max(0,job.unitMs-(Number(job.progressMs)||0))/ratio:0;
+        if(job.remaining<=0){queue[factory]=null;queueChanged=true}
+        else queueChanged=true;
       });
-      if(changed){saveEconomyState(country,economy);localStorage.setItem(MILITARY_STORAGE_PREFIX+country,JSON.stringify(military));saveFactoryQueue(country,queue)}
+      if(economyChanged)saveEconomyState(country,economy);
+      if(militaryChanged)localStorage.setItem(MILITARY_STORAGE_PREFIX+country,JSON.stringify(military));
+      if(queueChanged)saveFactoryQueue(country,queue);
+      saveProvinceCountry(country,provinceData);
       return queue;
     }
     function productionPanelMarkup(country){
@@ -253,10 +281,9 @@
         if(!Number(economy.levels.parts)){alert("ابتدا کارخانه قطعات را بساز.");return}
         if(queue.parts){alert("خط تولید قطعات مشغول است.");return}
         if(quantity<1){alert("تعداد قطعات باید حداقل ۱ باشد.");return}
-        const ironCost=quantity,availableIron=Number(economy.resources.iron)||0;
-        if(availableIron<ironCost){alert("آهن کافی نیست. برای "+quantity+" قطعه، "+ironCost+" آهن لازم است.");return}
-        economy.resources.iron-=ironCost;saveEconomyState(country,economy);
-        queue.parts={remaining:quantity,completed:0,unitMs:60000,nextAt:Date.now()+60000};
+        const availableIron=Number(economy.resources.iron)||0;
+        if(availableIron<1){alert("برای شروع تولید حداقل ۱ آهن لازم است.");return}
+        queue.parts={remaining:quantity,completed:0,unitMs:60000,progressMs:0,lastTickAt:Date.now(),nextAt:Date.now()+60000,prepaid:false};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
       const militaryType=document.getElementById("militaryUnitType"),militaryQuantity=document.getElementById("militaryQuantity");
@@ -321,15 +348,10 @@
           atomic_missile:{currency:30,gold:30,parts:5,iron:10},
           hydrogen_missile:{currency:40,gold:40,parts:10,iron:15}
         };
-        const unitCost=productionCosts[unit.id]||{};
-        const required=Object.entries(unitCost).map(([resource,amount])=>[resource,amount*quantity]);
-        const missing=required.filter(([resource,amount])=>(Number(economy.resources[resource])||0)<amount);
-        if(missing.length){
-          alert("منابع کافی نیست. برای "+quantity+" "+unit.name+"، "+required.map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+" "+amount).join(" و ")+" لازم است.");return;
-        }
-        required.forEach(([resource,amount])=>economy.resources[resource]-=amount);
-        saveEconomyState(country,economy);
-        queue.military_factory={unitId:unit.id,unitSpace:unit.space,remaining:quantity,completed:0,unitMs:unit.space*60000,nextAt:Date.now()+unit.space*60000};
+        const unitCost=getFactoryProductionCosts(unit.id);
+        const missing=Object.entries(unitCost).filter(([resource,amount])=>(Number(economy.resources[resource])||0)<amount);
+        if(missing.length){alert("برای شروع تولید حداقل منابع یک واحد لازم است: "+Object.entries(unitCost).map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+" "+amount).join(" و "));return}
+        queue.military_factory={unitId:unit.id,unitSpace:unit.space,remaining:quantity,completed:0,unitMs:unit.space*60000,progressMs:0,lastTickAt:Date.now(),nextAt:Date.now()+unit.space*60000,prepaid:false};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
     }
