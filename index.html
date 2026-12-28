@@ -523,6 +523,88 @@
       data.airMissions=data.airMissions.filter(m=>!m.returned);if(changed)saveProvinceCountry(country,data);return data;
     }
     function airCooldownKey(country,type){return "zekaWarAirCooldown_"+country+"_"+type;}
+
+    const GROUND_ROUND_MS=30000;
+    const GROUND_UNIT_ORDER=["soldier","tank","helicopter","truck","drone","fighter","stealth","air_defense","artillery","normal_missile","atomic_missile","hydrogen_missile"];
+    function normalizeArmyHealth(army,health){
+      health=health||{};Object.keys(army||{}).forEach(id=>{
+        const count=Math.max(0,Math.floor(Number(army[id])||0)),max=MILITARY_UNIT_HP[id]||100;
+        let list=Array.isArray(health[id])?health[id].slice(0,count):[];
+        while(list.length<count)list.push(max);
+        health[id]=list.map(h=>Math.max(0,Math.min(max,Number(h)||max)));
+        army[id]=health[id].filter(h=>h>0).length;
+      });
+      return health;
+    }
+    function armyDamage(army,damageTable){
+      return Object.entries(army||{}).reduce((sum,[id,count])=>sum+Math.max(0,Number(count)||0)*(Number(damageTable[id])||0),0);
+    }
+    function applyArmyDamage(army,health,damage){
+      let left=Math.max(0,Math.floor(Number(damage)||0)),dealt=0;
+      for(const id of GROUND_UNIT_ORDER){
+        if(left<=0)break;
+        const list=health[id]||[],max=MILITARY_UNIT_HP[id]||100;
+        for(let i=0;i<list.length&&left>0;i++){
+          if(list[i]<=0)continue;
+          const hit=Math.min(list[i],left);list[i]-=hit;left-=hit;dealt+=hit;
+        }
+        health[id]=list.filter(h=>h>0);army[id]=health[id].length;
+      }
+      return dealt;
+    }
+    function armyTotal(army){return Object.values(army||{}).reduce((n,v)=>n+Math.max(0,Number(v)||0),0)}
+    function completeProvinceCapture(attackerCountry,attackerData,battle,enemyData,target){
+      target.owner=attackerCountry;target.capturedFrom=battle.targetCountry;target.capturedAt=Date.now();
+      target.military={...battle.units};target.militaryHealth=JSON.parse(JSON.stringify(battle.health));
+      PROVINCE_BUILDING_IDS.forEach(id=>{
+        const c=target.buildingCondition[id]||{hp:getBuildingMaxHp(id,target.levels[id]),repairUntil:0};
+        if(!c.repairUntil||c.repairUntil<=Date.now())target.levels[id]=attackerData.globalLevels[id]||1;
+      });
+      const fullyCaptured=enemyData.provinces.every(p=>p.owner===attackerCountry);
+      if(fullyCaptured){
+        if(!attackerData.colonies.includes(battle.targetCountry))attackerData.colonies.push(battle.targetCountry);
+        enemyData.isColony=true;enemyData.colonyOf=attackerCountry;
+        let transferredPopulation=0;
+        enemyData.provinces.forEach(p=>{
+          transferredPopulation+=Math.floor((Number(p.population)||0)/2);
+          p.population=Math.ceil((Number(p.population)||0)/2);
+          p.military={};p.militaryHealth={};p.aircraft={fighter:0,stealth:0};
+          p.resources={gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0};
+        });
+        attackerData.provinces[0].population=(Number(attackerData.provinces[0].population)||0)+transferredPopulation;
+      }
+      battle.status="won";battle.finishedAt=Date.now();battle.result=fullyCaptured?"کشور به مستعمره کامل تبدیل شد.":"استان فتح شد.";
+      saveProvinceCountry(battle.targetCountry,enemyData);
+    }
+    function processGroundBattles(country,now=Date.now()){
+      const data=loadProvinceCountry(country);data.groundBattles=Array.isArray(data.groundBattles)?data.groundBattles:[];
+      let changed=false;
+      data.groundBattles.forEach(b=>{
+        if(b.status!=="active")return;
+        const enemy=loadProvinceCountry(b.targetCountry),target=enemy.provinces?.[b.targetProvince];
+        if(!target){b.status="failed";b.result="استان هدف در دسترس نیست.";changed=true;return}
+        b.health=normalizeArmyHealth(b.units,b.health);
+        target.militaryHealth=normalizeArmyHealth(target.military,target.militaryHealth);
+        let guard=0;
+        while(b.status==="active"&&now>=b.nextRoundAt&&guard++<500){
+          const attackPower=armyDamage(b.units,MILITARY_UNIT_DAMAGE),defensePower=armyDamage(target.military,MILITARY_UNIT_DEFENSE);
+          applyArmyDamage(target.military,target.militaryHealth,attackPower);
+          applyArmyDamage(b.units,b.health,defensePower);
+          b.rounds=(Number(b.rounds)||0)+1;b.lastRoundAt=b.nextRoundAt;b.nextRoundAt+=GROUND_ROUND_MS;changed=true;
+          if(armyTotal(target.military)===0){completeProvinceCapture(country,data,b,enemy,target);break}
+          if(armyTotal(b.units)===0){b.status="lost";b.finishedAt=now;b.result="لشکر مهاجم نابود شد.";
+            const source=data.provinces[b.sourceProvince];source.militaryHealth=source.militaryHealth||{};
+            Object.keys(b.units).forEach(id=>{
+              const survivors=b.health[id]||[];if(survivors.length){source.military[id]=(Number(source.military[id])||0)+survivors.length;source.militaryHealth[id]=[...(source.militaryHealth[id]||[]),...survivors]}
+            });
+            break;
+          }
+        }
+        if(changed)saveProvinceCountry(b.targetCountry,enemy);
+      });
+      if(changed)saveProvinceCountry(country,data);
+      return data;
+    }
     function provinceMilitaryUsed(military){
       return Object.entries(military||{}).reduce((sum,[id,count])=>sum+(Number(count)||0)*(({soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5})[id]||0),0);
     }
@@ -534,7 +616,7 @@
         return '<article class="building"><div class="building-top"><span class="building-icon">🏞️</span><span>'+p.name+'</span></div><div class="building-count">استان '+(i+1).toLocaleString("fa-IR")+'</div><div class="building-detail">جمعیت: '+p.population.toLocaleString("fa-IR")+' • سازه‌ها: '+PROVINCE_BUILDING_IDS.length.toLocaleString("fa-IR")+' • در حال تعمیر: '+repairing.toLocaleString("fa-IR")+'</div><div class="building-detail">نیروهای مستقر: '+units+'</div><div class="building-detail">ظرفیت پادگان: '+provinceMilitaryUsed(p.military).toLocaleString("fa-IR")+' / '+getBarracksCapacity(p.levels.barracks)+'</div><button class="confirm province-view" data-province="'+i+'">مدیریت استان</button></article>';
       }).join("");
       const options=data.provinces.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join("");
-      return '<h2 class="section-title">استان‌های کشور • ۵ استان</h2><p class="capacity-note">هر استان ۱۱ ساختمان مستقل، جمعیت، منابع و پادگان جداگانه دارد. ارتقای هر نوع ساختمان برای هر پنج استان کشور اعمال می‌شود.</p><div class="buildings">'+cards+'</div><h2 class="section-title">انتقال نیرو بین استان‌ها</h2><div class="region"><label>مبدأ <select id="transferFrom">'+options+'</select></label>　<label>مقصد <select id="transferTo">'+options+'</select></label><div class="capacity-note">نوع و تعداد نیرو را وارد کن تا از پادگان مبدأ به مقصد منتقل شود.</div><select id="transferUnit"><option value="soldier">سرباز</option><option value="truck">کامیون</option><option value="tank">تانک</option><option value="helicopter">هلیکوپتر</option><option value="drone">پهپاد</option><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option><option value="air_defense">پدافند</option><option value="artillery">توپخانه</option><option value="normal_missile">موشک عادی</option><option value="atomic_missile">موشک اتمی</option><option value="hydrogen_missile">موشک هیدروژنی</option></select> <input id="transferCount" type="number" min="1" step="1" value="1" style="width:90px"><button class="confirm" id="transferArmy">انتقال نیرو</button><div id="provinceMessage" class="capacity-note" role="status"></div></div><h2 class="section-title">عملیات هوایی</h2><p class="capacity-note">هواپیماها باید ابتدا در فرودگاه یک استان مستقر شوند. هر موج فقط از یک نوع هواپیما استفاده می‌کند؛ دمیج در میانه مأموریت اعمال می‌شود و بازگشت کامل ۱۰ دقیقه طول می‌کشد. کول‌دان هر نوع هواپیما ۱۵ دقیقه است.</p><div class="region"><strong>استقرار هواپیما در فرودگاه</strong><div class="capacity-note">هواپیما از انبار نظامی کشور به فرودگاه استان منتقل می‌شود. ظرفیت هر لول فرودگاه: به همان تعداد جت و رادارگریز.</div><label>استان پایگاه <select id="airBaseProvince">'+options+'</select></label> <select id="deployAircraft"><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option></select> <input id="deployAircraftCount" type="number" min="1" value="1" style="width:75px"><button class="confirm" id="deployAir">استقرار</button><div class="capacity-note" id="airBaseStatus"></div><hr style="border-color:var(--line);margin:14px 0"><strong>اعزام حمله هوایی</strong><div class="capacity-note">هدف فقط یک ساختمان در یک استان است. حمله هوایی باعث فتح استان نمی‌شود.</div><label>پایگاه <select id="airAttackBase">'+options+'</select></label> <select id="airAttackType"><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option></select> <input id="airAttackCount" type="number" min="1" value="1" style="width:75px"><br><label>کشور هدف <select id="airTargetCountry">'+allListedCountries().filter(x=>x!==country).map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></label> <select id="airTargetProvince"></select> <select id="airTargetBuilding">'+PROVINCE_BUILDING_IDS.map(id=>'<option value="'+id+'">'+ECONOMY_BUILDINGS[id].name+'</option>').join("")+'</select><button class="confirm" id="launchAir">شروع حمله هوایی</button><div class="capacity-note" id="airMessage" role="status"></div></div><h2 class="section-title">لشکرکشی زمینی و فتح استان</h2><p class="capacity-note">استان فقط با لشکرکشی زمینی فتح می‌شود. تمام مدافعان استان هدف باید نابود شوند؛ استان بدون مدافع با ورود لشکر فوراً فتح می‌شود. حمله هوایی به‌تنهایی استان را فتح نمی‌کند.</p><div class="region"><label>کشور هدف <select id="conquestCountry">'+allListedCountries().filter(x=>x!==country).map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></label> <label>استان هدف <select id="conquestProvince">'+getProvinceNames(allListedCountries().filter(x=>x!==country)[0]||"کشور هدف").map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label><div class="capacity-note">مبدأ لشکرکشی را از استان‌های خودت انتخاب کن؛ واحدهای اعزامی از موجودی همان استان کسر می‌شوند.</div><label>استان مبدأ <select id="conquestSource">'+options+'</select></label><select id="conquestUnit"><option value="soldier">سرباز</option><option value="tank">تانک</option><option value="truck">کامیون</option><option value="helicopter">هلیکوپتر</option></select> <input id="conquestCount" type="number" min="1" value="1" style="width:90px"><button class="confirm" id="startConquest">اعزام لشکر زمینی</button><div id="conquestMessage" class="capacity-note" role="status"></div></div>';
+      return '<h2 class="section-title">استان‌های کشور • ۵ استان</h2><p class="capacity-note">هر استان ۱۱ ساختمان مستقل، جمعیت، منابع و پادگان جداگانه دارد. ارتقای هر نوع ساختمان برای هر پنج استان کشور اعمال می‌شود.</p><div class="buildings">'+cards+'</div><h2 class="section-title">انتقال نیرو بین استان‌ها</h2><div class="region"><label>مبدأ <select id="transferFrom">'+options+'</select></label>　<label>مقصد <select id="transferTo">'+options+'</select></label><div class="capacity-note">نوع و تعداد نیرو را وارد کن تا از پادگان مبدأ به مقصد منتقل شود.</div><select id="transferUnit"><option value="soldier">سرباز</option><option value="truck">کامیون</option><option value="tank">تانک</option><option value="helicopter">هلیکوپتر</option><option value="drone">پهپاد</option><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option><option value="air_defense">پدافند</option><option value="artillery">توپخانه</option><option value="normal_missile">موشک عادی</option><option value="atomic_missile">موشک اتمی</option><option value="hydrogen_missile">موشک هیدروژنی</option></select> <input id="transferCount" type="number" min="1" step="1" value="1" style="width:90px"><button class="confirm" id="transferArmy">انتقال نیرو</button><div id="provinceMessage" class="capacity-note" role="status"></div></div><h2 class="section-title">عملیات هوایی</h2><p class="capacity-note">هواپیماها باید ابتدا در فرودگاه یک استان مستقر شوند. هر موج فقط از یک نوع هواپیما استفاده می‌کند؛ دمیج در میانه مأموریت اعمال می‌شود و بازگشت کامل ۱۰ دقیقه طول می‌کشد. کول‌دان هر نوع هواپیما ۱۵ دقیقه است.</p><div class="region"><strong>استقرار هواپیما در فرودگاه</strong><div class="capacity-note">هواپیما از انبار نظامی کشور به فرودگاه استان منتقل می‌شود. ظرفیت هر لول فرودگاه: به همان تعداد جت و رادارگریز.</div><label>استان پایگاه <select id="airBaseProvince">'+options+'</select></label> <select id="deployAircraft"><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option></select> <input id="deployAircraftCount" type="number" min="1" value="1" style="width:75px"><button class="confirm" id="deployAir">استقرار</button><div class="capacity-note" id="airBaseStatus"></div><hr style="border-color:var(--line);margin:14px 0"><strong>اعزام حمله هوایی</strong><div class="capacity-note">هدف فقط یک ساختمان در یک استان است. حمله هوایی باعث فتح استان نمی‌شود.</div><label>پایگاه <select id="airAttackBase">'+options+'</select></label> <select id="airAttackType"><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option></select> <input id="airAttackCount" type="number" min="1" value="1" style="width:75px"><br><label>کشور هدف <select id="airTargetCountry">'+allListedCountries().filter(x=>x!==country).map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></label> <select id="airTargetProvince"></select> <select id="airTargetBuilding">'+PROVINCE_BUILDING_IDS.map(id=>'<option value="'+id+'">'+ECONOMY_BUILDINGS[id].name+'</option>').join("")+'</select><button class="confirm" id="launchAir">شروع حمله هوایی</button><div class="capacity-note" id="airMessage" role="status"></div></div><h2 class="section-title">لشکرکشی زمینی و فتح استان</h2><p class="capacity-note">استان فقط با لشکرکشی زمینی فتح می‌شود. تمام مدافعان استان هدف باید نابود شوند؛ استان بدون مدافع با ورود لشکر فوراً فتح می‌شود. حمله هوایی به‌تنهایی استان را فتح نمی‌کند.</p><div class="region"><label>کشور هدف <select id="conquestCountry">'+allListedCountries().filter(x=>x!==country).map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></label> <label>استان هدف <select id="conquestProvince">'+getProvinceNames(allListedCountries().filter(x=>x!==country)[0]||"کشور هدف").map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label><div class="capacity-note">مبدأ لشکرکشی را از استان‌های خودت انتخاب کن؛ واحدهای اعزامی از موجودی همان استان کسر می‌شوند.</div><label>استان مبدأ <select id="conquestSource">'+options+'</select></label><div class="capacity-note">ترکیب لشکر را مشخص کن. هر کامیون ظرفیت حمل ۲۵ سرباز دارد.</div><label>سرباز <input id="attackSoldier" type="number" min="0" value="0" style="width:70px"></label> <label>تانک <input id="attackTank" type="number" min="0" value="0" style="width:70px"></label> <label>هلیکوپتر <input id="attackHelicopter" type="number" min="0" value="0" style="width:70px"></label> <label>کامیون <input id="attackTruck" type="number" min="0" value="0" style="width:70px"></label><button class="confirm" id="startConquest">اعزام لشکر زمینی</button><div id="conquestMessage" class="capacity-note" role="status"></div></div>';
     }
     function wireProvinceManagement(country){
       const data=loadProvinceCountry(country);
@@ -560,28 +642,35 @@
       const airTargetCountry=document.getElementById("airTargetCountry"),airTargetProvince=document.getElementById("airTargetProvince");
       const refreshAirTargets=()=>{airTargetProvince.innerHTML=getProvinceNames(airTargetCountry.value).map((n,i)=>'<option value="'+i+'">'+n+'</option>').join("")};airTargetCountry.onchange=refreshAirTargets;refreshAirTargets();
       document.getElementById("launchAir").onclick=()=>{const missionData=loadProvinceCountry(country),baseIndex=Number(document.getElementById("airAttackBase").value),type=document.getElementById("airAttackType").value,count=Math.max(1,Math.floor(Number(document.getElementById("airAttackCount").value)||1)),enemy=airTargetCountry.value,targetIndex=Number(airTargetProvince.value),buildingId=document.getElementById("airTargetBuilding").value,base=missionData.provinces[baseIndex],enemyData=loadProvinceCountry(enemy),targetProvince=enemyData.provinces[targetIndex],now=Date.now(),active=missionData.airMissions.filter(m=>m.baseProvince===baseIndex&&m.aircraftType===type&&!m.returned).reduce((n,m)=>n+m.count,0),available=Math.max(0,(Number(base.aircraft?.[type])||0)-active),cooldown=Number(localStorage.getItem(airCooldownKey(country,type))||0);if(!base.levels.airport){airMessage.textContent="پایگاه انتخاب‌شده فرودگاه ندارد.";return}if(enemy===country||!targetProvince){airMessage.textContent="کشور یا استان هدف نامعتبر است.";return}if(count>available){airMessage.textContent="تعداد هواپیمای آماده در این پایگاه کافی نیست؛ آماده: "+available+".";return}if(now<cooldown){airMessage.textContent="این نوع هواپیما هنوز در کول‌دان است؛ پایان: "+new Date(cooldown).toLocaleTimeString("fa-IR");return}const condition=targetProvince.buildingCondition?.[buildingId],level=Number(targetProvince.levels?.[buildingId])||0;if(level<1){airMessage.textContent="ساختمان هدف ساخته نشده است.";return}if(condition?.repairUntil&&now<condition.repairUntil){airMessage.textContent="ساختمان هدف در حال بازسازی است و قابل هدف‌گیری نیست.";return}missionData.airMissions.push({id:now+"_"+type,baseProvince:baseIndex,aircraftType:type,count,targetCountry:enemy,targetProvince:targetIndex,buildingId,launchAt:now,impactAt:now+AIR_IMPACT_MS,returnAt:now+AIR_MISSION_MS,impactDone:false,returned:false});localStorage.setItem(airCooldownKey(country,type),String(now+AIR_COOLDOWN_MS));saveProvinceCountry(country,missionData);airMessage.textContent="مأموریت ثبت شد. دمیج در ۵ دقیقه و بازگشت هواپیماها در ۱۰ دقیقه انجام می‌شود."};
-      refreshAirBase();processAirMissions(country);
+      refreshAirBase();processAirMissions(country);processGroundBattles(country);
       const target=document.getElementById("conquestCountry"),targetProvince=document.getElementById("conquestProvince");
       target.onchange=()=>{targetProvince.innerHTML=getProvinceNames(target.value).map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")};
       document.getElementById("startConquest").onclick=()=>{
-        const enemy=target.value,index=Number(targetProvince.value),source=Number(document.getElementById("conquestSource").value),unit=document.getElementById("conquestUnit").value,count=Math.max(1,Math.floor(Number(document.getElementById("conquestCount").value)||1));
-        const own=data.provinces[source],have=Math.max(0,Math.floor(Number(own.military[unit])||0));
-        const enemyData=loadProvinceCountry(enemy),defender=enemyData.provinces[index];
-        if(have<count){document.getElementById("conquestMessage").textContent="نیروی کافی در پادگان استان مبدأ وجود ندارد.";return}
-        const attackSpace=({soldier:1,truck:3,tank:5,helicopter:7})[unit];
-        if(!attackSpace){document.getElementById("conquestMessage").textContent="در این مرحله فقط نیروهای زمینی قابل اعزام هستند.";return}
-        if(provinceMilitaryUsed(own.military)<count*attackSpace){document.getElementById("conquestMessage").textContent="ظرفیت نیروهای اعزامی نامعتبر است.";return}
-        const defenders=Object.values(defender.military||{}).reduce((s,n)=>s+(Number(n)||0),0);
-        if(defenders>0){document.getElementById("conquestMessage").textContent="استان هنوز مدافع دارد؛ تا نابودی تمام مدافعان فتح نمی‌شود. نبرد کامل هنوز به این بخش متصل نشده است.";return}
-        own.military[unit]=have-count;
-        defender.owner=country;defender.capturedFrom=enemy;defender.capturedAt=Date.now();
-        PROVINCE_BUILDING_IDS.forEach(id=>{
-          const condition=defender.buildingCondition[id]||{hp:getBuildingMaxHp(id,defender.levels[id]),repairUntil:0};
-          if(!condition.repairUntil||condition.repairUntil<=Date.now())defender.levels[id]=data.globalLevels[id]||1;
-        });
-        if(!data.colonies.includes(enemy))data.colonies.push(enemy);
-        saveProvinceCountry(country,data);saveProvinceCountry(enemy,enemyData);
-        document.getElementById("conquestMessage").textContent="استان "+defender.name+" فتح شد. نام اصلی حفظ شد؛ ساختمان‌های در حال تعمیر پس از پایان تعمیر با سطح کشور فاتح هماهنگ می‌شوند.";
+        const enemy=target.value,index=Number(targetProvince.value),source=Number(document.getElementById("conquestSource").value),own=loadProvinceCountry(country),enemyData=loadProvinceCountry(enemy),defender=enemyData.provinces[index],attacking=own.provinces[source],now=Date.now();
+        const units={soldier:Math.max(0,Math.floor(Number(document.getElementById("attackSoldier").value)||0)),tank:Math.max(0,Math.floor(Number(document.getElementById("attackTank").value)||0)),helicopter:Math.max(0,Math.floor(Number(document.getElementById("attackHelicopter").value)||0)),truck:Math.max(0,Math.floor(Number(document.getElementById("attackTruck").value)||0))};
+        const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source);
+        const msg=document.getElementById("conquestMessage");
+        if(enemy===country||!defender){msg.textContent="کشور یا استان هدف نامعتبر است.";return}
+        if(!total||(!units.soldier&&!units.tank&&!units.helicopter)){msg.textContent="حداقل یک نیروی رزمی انتخاب کن؛ کامیون به‌تنهایی نمی‌جنگد.";return}
+        if(units.soldier>units.truck*SOLDIERS_PER_TRUCK){msg.textContent="برای این تعداد سرباز کامیون کافی نیست؛ هر کامیون ۲۵ سرباز حمل می‌کند.";return}
+        if(active){msg.textContent="از این استان یک لشکر دیگر در حال عملیات است.";return}
+        if(space>getBarracksCapacity(attacking.levels.barracks)){msg.textContent="ظرفیت پادگان مبدأ برای این لشکر کافی نیست.";return}
+        for(const [id,count] of Object.entries(units)){if((Number(attacking.military[id])||0)<count){msg.textContent="تعداد "+id+" در پادگان استان مبدأ کافی نیست.";return}}
+        if(defender.owner===country){msg.textContent="این استان هم‌اکنون تحت کنترل توست.";return}
+        for(const [id,count] of Object.entries(units))attacking.military[id]=(Number(attacking.military[id])||0)-count;
+        attacking.militaryHealth=attacking.militaryHealth||{};
+        const health={};
+        for(const [id,count] of Object.entries(units)){
+          const existing=Array.isArray(attacking.militaryHealth[id])?attacking.militaryHealth[id]:[];
+          health[id]=existing.splice(0,count);
+          while(health[id].length<count)health[id].push(MILITARY_UNIT_HP[id]||100);
+          attacking.militaryHealth[id]=existing;
+        }
+        own.groundBattles=Array.isArray(own.groundBattles)?own.groundBattles:[];
+        const battle={id:"ground_"+now+"_"+Math.random().toString(36).slice(2,7),status:"active",sourceProvince:source,targetCountry:enemy,targetProvince:index,units,health,rounds:0,startedAt:now,nextRoundAt:now+GROUND_ROUND_MS};
+        own.groundBattles.push(battle);saveProvinceCountry(country,own);saveProvinceCountry(enemy,enemyData);
+        msg.textContent="لشکر اعزام شد. نبرد هر ۳۰ ثانیه یک دور پیش می‌رود؛ دمیج دو طرف هم‌زمان محاسبه می‌شود.";
+        if(armyTotal(defender.military)===0){battle.nextRoundAt=now;processGroundBattles(country,now);msg.textContent="استان بدون مدافع بود و فوراً فتح شد."}
       };
     }
     function showCountryPanel(name){
@@ -628,7 +717,7 @@
       wireProvinceManagement(name);
       wireFactoryProduction(name);
       startFactoryProductionRefresh(name);
-      setInterval(()=>{processAirMissions(name)},1000);
+      setInterval(()=>{processAirMissions(name);processGroundBattles(name)},1000);
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
       function refreshMilitaryCapacity(){
         let used=0;militaryInputs.forEach(input=>{const unit=militaryUnits.find(item=>item.id===input.dataset.unit);used+=Math.max(0,Math.floor(Number(input.value)||0))*unit.space});
