@@ -423,6 +423,7 @@
     }
 
     // هوش مصنوعی مستقل کشورها؛ همه کشورها از الگوی موجودی اولیه مشترک استفاده می‌کنند.
+    const MISSILE_TRAVEL_MS=2*60*1000;
     const AI_STORAGE_KEY="zekaWarAIStates";
     const AI_TURN_INTERVAL=60000;
     const AI_BUILDING_PRIORITIES=[
@@ -476,10 +477,11 @@
     }
     function runAICountryTurn(countryName,state,now=Date.now()){
       const ai=state.ai;if(!ai||!ai.enabled||countryName===localStorage.getItem("zekaWarCountry")||isCountryUnavailable(countryName))return state;
-      const provinceData=loadProvinceCountry(countryName),economy=getEconomyState(countryName);
-      if(!ai.economySynced){PROVINCE_BUILDING_IDS.forEach(id=>economy.levels[id]=Math.max(Number(economy.levels[id])||0,Number(provinceData.globalLevels[id])||1));ai.economySynced=true}
+      let economy=getEconomyState(countryName);
+      if(!ai.economySynced){const initialProvinceData=loadProvinceCountry(countryName);PROVINCE_BUILDING_IDS.forEach(id=>economy.levels[id]=Math.max(Number(economy.levels[id])||0,Number(initialProvinceData.globalLevels[id])||1));ai.economySynced=true}
       accrueEconomy(economy,now,countryName);saveEconomyState(countryName,economy);
-      advanceFactoryProduction(countryName,now);processMissileMissions(countryName,now);
+      advanceFactoryProduction(countryName,now);economy=getEconomyState(countryName);
+      const provinceData=loadProvinceCountry(countryName);processMissileMissions(countryName,now);
       const names=Object.fromEntries(AI_BUILDING_PRIORITIES.map(item=>[item.id,item.name]));
       const ordered=ai.strategy==="defense"?["military_factory","barracks","airport","power","food","housing","iron","gold_mine","bank","parts","oil"]:ai.strategy==="development"?["gold_mine","bank","food","power","housing","iron","parts","oil","barracks","military_factory","airport"]:AI_BUILDING_PRIORITIES.map(item=>item.id);
       let action=null;
@@ -713,7 +715,6 @@
       });
       data.airMissions=data.airMissions.filter(m=>!m.returned);if(changed)saveProvinceCountry(country,data);return data;
     }
-    const MISSILE_TRAVEL_MS=2*60*1000;
     function launchMissileMission(country,targetCountry,targetProvince,buildingId,missileId,now=Date.now()){
       if(!ONE_SHOT_MISSILES.includes(missileId)||!PROVINCE_BUILDING_IDS.includes(buildingId)||!allListedCountries().includes(targetCountry)||targetCountry===country)return false;
       const enemy=loadProvinceCountry(targetCountry),target=enemy.provinces?.[Number(targetProvince)];
