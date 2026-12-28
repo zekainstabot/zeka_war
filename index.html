@@ -551,9 +551,14 @@
               let oil=Math.max(0,Number(p.resources?.oil)||0),intercepts=0;const defenses=Math.max(0,Math.floor(Number(p.military?.air_defense)||0));
               for(let i=0;i<defenses&&oil>0;i++)if(Math.random()<.15){oil--;intercepts++}
               p.resources=p.resources||{};p.resources.oil=oil;
-              if(intercepts){const base=data.provinces[m.baseProvince],hit=damageAircraftGroup(base,"fighter",intercepts*(MILITARY_UNIT_DAMAGE.air_defense||60),1);m.aircraftLost=(m.aircraftLost||0)+(m.count-hit.survivors);m.survivors=hit.survivors}
+              if(intercepts){m.survivors=Math.max(0,Number(m.survivors??m.count)-intercepts);m.aircraftLost=(m.aircraftLost||0)+intercepts}
             }
             ["fighter","stealth"].forEach(type=>{if((Number(p.aircraft?.[type])||0)>0)damageAircraftGroup(p,type,MILITARY_UNIT_DAMAGE[m.aircraftType]||0,.15)});
+            const airportCondition=p.buildingCondition?.airport;
+            if(airportCondition?.destroyed){
+              p.military=p.military||{};p.militaryHealth=p.militaryHealth||{};p.aircraft=p.aircraft||{};p.aircraftHealth=p.aircraftHealth||{};
+              ["fighter","stealth"].forEach(type=>{const n=Math.max(0,Number(p.aircraft[type])||0);if(!n)return;const hp=Array.isArray(p.aircraftHealth[type])?p.aircraftHealth[type].slice(0,n):Array(n).fill(MILITARY_UNIT_HP[type]||550);p.military[type]=(Number(p.military[type])||0)+n;p.militaryHealth[type]=[...(p.militaryHealth[type]||[]),...hp];p.aircraft[type]=0;p.aircraftHealth[type]=[]});
+            }
             m.stationedUnitsDamaged=damageStationedArmy(p,MILITARY_UNIT_DAMAGE[m.aircraftType]||0,.15);saveProvinceCountry(m.targetCountry,enemy);
           }
           m.impactDone=true;changed=true;
