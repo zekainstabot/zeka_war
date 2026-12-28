@@ -183,8 +183,23 @@
       ];
       const updateMilitaryInfo=()=>{
         const unit=militaryUnitTypes.find(item=>item.id===militaryType?.value)||militaryUnitTypes[0];
-        const cost=unit.id==="soldier"?"هزینه هر واحد: ۱۰ ارز + ۱۰ غذا":unit.id==="truck"?"هزینه هر واحد: ۳۰ ارز + ۱۵ طلا":"هزینه تولید این تجهیز هنوز تعیین نشده است";
-        if(militaryInfo)militaryInfo.textContent="زمان تولید هر واحد: "+unit.space+" دقیقه • اشغال ظرفیت: "+unit.space+" واحد • "+cost;
+        const productionCosts={
+          soldier:{currency:10,gold:1,food:10},
+          truck:{currency:30,gold:15,parts:1,iron:5},
+          tank:{currency:40,gold:30,parts:7,iron:10},
+          helicopter:{currency:50,gold:40,parts:15,iron:15},
+          drone:{currency:40,gold:40,parts:15,iron:10},
+          fighter:{currency:70,gold:60,parts:20,iron:20},
+          stealth:{currency:80,gold:80,parts:30,iron:30},
+          air_defense:{currency:30,gold:30,parts:10,iron:20},
+          artillery:{currency:20,gold:20,parts:7,iron:10},
+          normal_missile:{currency:10,gold:10,parts:2,iron:5},
+          atomic_missile:{currency:30,gold:30,parts:5,iron:10},
+          hydrogen_missile:{currency:40,gold:40,parts:10,iron:15}
+        };
+        const resourceCost=productionCosts[unit.id]||{};
+        const cost=Object.entries(resourceCost).map(([resource,amount])=>amount+" "+ECONOMY_RESOURCE_NAMES[resource]).join(" + ");
+        if(militaryInfo)militaryInfo.textContent="زمان تولید هر واحد: "+unit.space+" دقیقه • اشغال ظرفیت: "+unit.space+" واحد • هزینه هر واحد: "+cost;
       };
       if(militaryType)militaryType.addEventListener("change",updateMilitaryInfo);
       updateMilitaryInfo();
@@ -205,19 +220,27 @@
         const free=capacity-used;
         if(quantity*unit.space>free){alert("ظرفیت خالی پادگان کافی نیست. این سفارش به "+(quantity*unit.space)+" ظرفیت نیاز دارد؛ ظرفیت خالی: "+Math.max(0,free)+".");return}
         const productionCosts={
-          soldier:{currency:10,food:10},
-          truck:{currency:30,gold:15}
+          soldier:{currency:10,gold:1,food:10},
+          truck:{currency:30,gold:15,parts:1,iron:5},
+          tank:{currency:40,gold:30,parts:7,iron:10},
+          helicopter:{currency:50,gold:40,parts:15,iron:15},
+          drone:{currency:40,gold:40,parts:15,iron:10},
+          fighter:{currency:70,gold:60,parts:20,iron:20},
+          stealth:{currency:80,gold:80,parts:30,iron:30},
+          air_defense:{currency:30,gold:30,parts:10,iron:20},
+          artillery:{currency:20,gold:20,parts:7,iron:10},
+          normal_missile:{currency:10,gold:10,parts:2,iron:5},
+          atomic_missile:{currency:30,gold:30,parts:5,iron:10},
+          hydrogen_missile:{currency:40,gold:40,parts:10,iron:15}
         };
-        const unitCost=productionCosts[unit.id];
-        if(unitCost){
-          const required=Object.entries(unitCost).map(([resource,amount])=>[resource,amount*quantity]);
-          const missing=required.filter(([resource,amount])=>(Number(economy.resources[resource])||0)<amount);
-          if(missing.length){
-            alert("منابع کافی نیست. برای "+quantity+" "+unit.name+"، "+required.map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+" "+amount).join(" و ")+" لازم است.");return;
-          }
-          required.forEach(([resource,amount])=>economy.resources[resource]-=amount);
-          saveEconomyState(country,economy);
+        const unitCost=productionCosts[unit.id]||{};
+        const required=Object.entries(unitCost).map(([resource,amount])=>[resource,amount*quantity]);
+        const missing=required.filter(([resource,amount])=>(Number(economy.resources[resource])||0)<amount);
+        if(missing.length){
+          alert("منابع کافی نیست. برای "+quantity+" "+unit.name+"، "+required.map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+" "+amount).join(" و ")+" لازم است.");return;
         }
+        required.forEach(([resource,amount])=>economy.resources[resource]-=amount);
+        saveEconomyState(country,economy);
         queue.military_factory={unitId:unit.id,unitSpace:unit.space,remaining:quantity,completed:0,unitMs:unit.space*60000,nextAt:Date.now()+unit.space*60000};
         saveFactoryQueue(country,queue);showCountryPanel(country);
       };
