@@ -238,6 +238,7 @@
           const stillMissing=Object.entries(unitCost).some(([id,n])=>(Number(economy.resources[id])||0)<n);
           if(stillMissing){job.lastTickAt=now;job.conditionRatio=ratio;job.nextAt=0;queueChanged=true;return}
           job.blockedResource=null;
+          job.lastTickAt=now;
         }
         const previous=Number.isFinite(Number(job.lastTickAt))&&Number(job.lastTickAt)>0?Number(job.lastTickAt):(Number.isFinite(Number(job.progressMs))?now:(Number(job.nextAt)>0?Number(job.nextAt)-Number(job.unitMs||0):now));
         const elapsed=Math.max(0,now-previous),resumedAfterFullRepair=Number(job.conditionRatio)===0&&ratio>0;job.lastTickAt=now;
