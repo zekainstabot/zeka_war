@@ -333,7 +333,7 @@
         const missing=Object.entries(cost).filter(([r,n])=>(Number(state.resources[r])||0)<n);
         if(missing.length){alert("منابع کافی نیست:\\n"+missing.map(([r,n])=>ECONOMY_RESOURCE_NAMES[r]+": "+n.toLocaleString("fa-IR")).join("\\n"));saveEconomyState(country,state);return}
         Object.entries(cost).forEach(([r,n])=>state.resources[r]-=n);
-        state.levels[id]=level+1;state.lastUpdate=Date.now();saveEconomyState(country,state);showCountryPanel(country);
+        state.levels[id]=level+1;state.lastUpdate=Date.now();saveEconomyState(country,state);const provinceData=loadProvinceCountry(country);provinceData.globalLevels[id]=Math.max(1,state.levels[id]);provinceData.provinces.forEach(p=>{const condition=p.buildingCondition?.[id];if(!condition?.repairUntil)p.levels[id]=provinceData.globalLevels[id]});saveProvinceCountry(country,provinceData);showCountryPanel(country);
       }));
     }
 
