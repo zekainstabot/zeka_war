@@ -76,6 +76,7 @@
     function ceilResource(value){return Math.ceil(value-1e-10)}
     const BUILDING_BASE_HP={housing:1200,food:900,power:1300,iron:1200,parts:1400,military_factory:1800,oil:1400,barracks:2000,gold_mine:1200,bank:1600};
     const MILITARY_UNIT_HP={soldier:100,truck:180,tank:500,helicopter:400,drone:150,fighter:550,stealth:700,air_defense:350,artillery:400,normal_missile:80,atomic_missile:120,hydrogen_missile:160};
+    const MILITARY_UNIT_DAMAGE={soldier:10,truck:0,tank:50,helicopter:40,drone:25,fighter:60,stealth:80,air_defense:15,artillery:55,normal_missile:100,atomic_missile:250,hydrogen_missile:400};
     const BUILDING_REPAIR_MS=24*60*60*1000;
     function getBuildingMaxHp(id,level){let hp=BUILDING_BASE_HP[id]||0;for(let i=1;i<Math.max(1,level);i++)hp=Math.ceil(hp*1.2);return hp;}
     function advanceBuildingRepairs(state,now=Date.now()){
@@ -450,7 +451,7 @@
       ];
       const militaryStorageKey="zekaWarMilitary_"+name;
       let militaryCounts={};try{militaryCounts=JSON.parse(localStorage.getItem(militaryStorageKey)||"{}")||{}}catch(_){militaryCounts={}}
-      const unitCards=militaryUnits.map(unit=>'<div class="military-unit"><label for="mil-'+unit.id+'">'+unit.icon+' '+unit.name+' <span style="display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:4px">جان هر واحد: '+MILITARY_UNIT_HP[unit.id].toLocaleString("fa-IR")+' • ظرفیت: '+unit.space+(unit.id==="truck"?' • حمل ۲۵ سرباز':'')+(ONE_SHOT_MISSILES.includes(unit.id)?' • یک‌بارمصرف':'')+'</span></label><input id="mil-'+unit.id+'" data-unit="'+unit.id+'" type="number" min="0" step="1" value="'+Math.max(0,Math.floor(Number(militaryCounts[unit.id])||0))+'" inputmode="numeric" aria-label="تعداد '+unit.name+'"></div>').join("");
+      const unitCards=militaryUnits.map(unit=>'<div class="military-unit"><label for="mil-'+unit.id+'">'+unit.icon+' '+unit.name+' <span style="display:block;color:var(--muted);font-size:11px;font-weight:400;margin-top:4px">جان هر واحد: '+MILITARY_UNIT_HP[unit.id].toLocaleString("fa-IR")+' • دمیج حمله: '+MILITARY_UNIT_DAMAGE[unit.id].toLocaleString("fa-IR")+' • ظرفیت: '+unit.space+(unit.id==="truck"?' • حمل ۲۵ سرباز':'')+(ONE_SHOT_MISSILES.includes(unit.id)?' • یک‌بارمصرف':'')+'</span></label><input id="mil-'+unit.id+'" data-unit="'+unit.id+'" type="number" min="0" step="1" value="'+Math.max(0,Math.floor(Number(militaryCounts[unit.id])||0))+'" inputmode="numeric" aria-label="تعداد '+unit.name+'"></div>').join("");
       const militaryFactoryLevels=[
         {level:1,units:["سرباز","موشک عادی","توپخانه"]},
         {level:2,units:["کامیون","تانک","پدافند"]},
