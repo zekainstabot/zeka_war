@@ -632,7 +632,18 @@
     function processAirMissions(country,now=Date.now()){
       const data=loadProvinceCountry(country);data.airMissions=Array.isArray(data.airMissions)?data.airMissions:[];let changed=false;
       data.airMissions.forEach(m=>{
-        if(!m.impactDone&&now>=m.impactAt){
+        const ownCoefficient=Number(MILITARY_UNIT_DAMAGE[m.aircraftType])||0;
+        const higherPriorityMission=allListedCountries().some(otherCountry=>{
+          if(otherCountry===country)return false;
+          const otherData=getStoredCountryState(otherCountry);
+          return (otherData?.airMissions||[]).some(other=>
+            !other.impactDone&&!other.returned&&Number(other.impactAt)===Number(m.impactAt)&&
+            other.targetCountry===m.targetCountry&&Number(other.targetProvince)===Number(m.targetProvince)&&
+            other.buildingId===m.buildingId&&
+            (Number(MILITARY_UNIT_DAMAGE[other.aircraftType])||0)>ownCoefficient
+          );
+        });
+        if(!m.impactDone&&now>=m.impactAt&&!higherPriorityMission){
           const enemy=loadProvinceCountry(m.targetCountry),p=enemy.provinces?.[m.targetProvince];
           if(p&&!enemy.isColony&&!enemy.isEliminated){
             m.actualDamage=applyProvinceBuildingDamage(p,m.buildingId,m.count*(MILITARY_UNIT_DAMAGE[m.aircraftType]||0),m.impactAt);
