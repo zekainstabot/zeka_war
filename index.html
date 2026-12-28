@@ -689,7 +689,7 @@
         const units={soldier:Math.max(0,Math.floor(Number(document.getElementById("attackSoldier").value)||0)),tank:Math.max(0,Math.floor(Number(document.getElementById("attackTank").value)||0)),helicopter:Math.max(0,Math.floor(Number(document.getElementById("attackHelicopter").value)||0)),truck:Math.max(0,Math.floor(Number(document.getElementById("attackTruck").value)||0))};
         const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source);
         const msg=document.getElementById("conquestMessage");
-        if(enemy===country||isCountryUnavailable(enemy)||!defender){msg.textContent="کشور یا استان هدف نامعتبر است؛ کشور هدف مستقل نیست یا حذف شده است.";return}
+        if(enemy===country||getStoredCountryState(enemy)?.isEliminated||!defender){msg.textContent="کشور یا استان هدف نامعتبر است یا برای همیشه حذف شده است.";return}
         if(!total||(!units.soldier&&!units.tank&&!units.helicopter)){msg.textContent="حداقل یک نیروی رزمی انتخاب کن؛ کامیون به‌تنهایی نمی‌جنگد.";return}
         if(units.soldier>units.truck*SOLDIERS_PER_TRUCK){msg.textContent="برای این تعداد سرباز کامیون کافی نیست؛ هر کامیون ۲۵ سرباز حمل می‌کند.";return}
         if(active){msg.textContent="از این استان یک لشکر دیگر در حال عملیات است.";return}
