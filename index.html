@@ -483,6 +483,7 @@
         });
       }
       data.airMissions=Array.isArray(data.airMissions)?data.airMissions:[];
+      data.groundBattles=Array.isArray(data.groundBattles)?data.groundBattles:[];
       advanceProvinceRepairs(data);
       saveProvinceCountry(country,data);
       return data;
