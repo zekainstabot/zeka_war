@@ -117,6 +117,11 @@
         Object.keys(ECONOMY_BUILDINGS).forEach(id=>state.levels[id]=0);
       }
       Object.keys(ECONOMY_BUILDINGS).forEach(id=>{if(state.levels[id]===undefined)state.levels[id]=0});
+      if(!state.provinceLevelsSynced){
+        const provinceData=getStoredCountryState(country)||loadProvinceCountry(country);
+        if(provinceData?.globalLevels)Object.keys(ECONOMY_BUILDINGS).forEach(id=>state.levels[id]=Math.max(Number(state.levels[id])||0,Number(provinceData.globalLevels[id])||0));
+        state.provinceLevelsSynced=true;
+      }
       Object.keys(ECONOMY_RESOURCE_NAMES).forEach(id=>{if(!Number.isFinite(Number(state.resources[id])))state.resources[id]=0});
       state.buildingCondition=state.buildingCondition||{};
       advanceBuildingRepairs(state);
