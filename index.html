@@ -142,20 +142,31 @@
       return buildingProductionPerHour(id,level);
     }
     function getProvinceEconomicConditionRatio(country,id,now=Date.now(),referenceLevel=null,provinceData=null){
-      const data=provinceData||loadProvinceCountry(country);
-      if(!provinceData)advanceProvinceRepairs(data,now);
-      let total=0,count=0;
-      data.provinces.forEach(province=>{
-        const level=Number(province.levels?.[id])||0;
-        if(level<1)return;
-        const condition=province.buildingCondition?.[id],max=getBuildingMaxHp(id,level);
-        const healthRatio=condition?Math.max(0,Math.min(1,(Number(condition.hp)||0)/max)):1;
-        const baseRate=referenceLevel===null?0:getBuildingEconomicRate(id,referenceLevel);
-        const provinceRate=referenceLevel===null?baseRate:getBuildingEconomicRate(id,level);
-        const levelRatio=referenceLevel===null||baseRate<=0?1:provinceRate/baseRate;
-        total+=healthRatio*levelRatio;count++;
+      if(!provinceData)provinceData=loadProvinceCountry(country);
+      const sources=[];
+      allListedCountries().forEach(sourceCountry=>{
+        let sourceData=sourceCountry===country?provinceData:getStoredCountryState(sourceCountry);
+        if(!sourceData||!Array.isArray(sourceData.provinces))return;
+        if(sourceCountry!==country)advanceProvinceRepairs(sourceData,now);
+        sources.push({sourceCountry,sourceData});
       });
-      if(!provinceData)saveProvinceCountry(country,data);
+      let total=0,count=0;
+      sources.forEach(({sourceCountry,sourceData})=>{
+        sourceData.provinces.forEach(province=>{
+          const belongsToCountry=province.owner===country||(sourceCountry===country&&!province.owner&&!sourceData.isColony&&!sourceData.isEliminated);
+          if(!belongsToCountry)return;
+          const level=Number(province.levels?.[id])||0;
+          if(level<1)return;
+          const condition=province.buildingCondition?.[id],max=getBuildingMaxHp(id,level);
+          const healthRatio=condition?Math.max(0,Math.min(1,(Number(condition.hp)||0)/max)):1;
+          const baseRate=referenceLevel===null?0:getBuildingEconomicRate(id,referenceLevel);
+          const provinceRate=referenceLevel===null?baseRate:getBuildingEconomicRate(id,level);
+          const levelRatio=referenceLevel===null||baseRate<=0?1:provinceRate/baseRate;
+          total+=healthRatio*levelRatio;count++;
+        });
+        if(sourceCountry!==country)saveProvinceCountry(sourceCountry,sourceData);
+      });
+      saveProvinceCountry(country,provinceData);
       return count?total/count:1;
     }
     function effectiveBuildingProductionPerHour(country,id,now=Date.now()){
@@ -575,7 +586,9 @@
           const condition=p.buildingCondition[id];
           if(!condition||!condition.repairUntil||now<condition.repairUntil)return;
           const repairedLevel=condition.destroyed?Math.max(1,(Number(p.levels[id])||1)-2):(Number(p.levels[id])||1);
-          const nextLevel=p.capturedFrom?Math.max(1,Number(data.globalLevels?.[id])||1):repairedLevel;
+          const ownerState=p.capturedFrom&&p.owner?getStoredCountryState(p.owner):null;
+          const ownerLevel=Number(ownerState?.globalLevels?.[id])||Number(data.globalLevels?.[id])||1;
+          const nextLevel=p.capturedFrom?Math.max(1,ownerLevel):repairedLevel;
           p.levels[id]=nextLevel;
           condition.repairUntil=0;condition.repairStartedAt=0;condition.destroyed=false;
           condition.hp=getBuildingMaxHp(id,nextLevel);
