@@ -229,8 +229,8 @@
           job.blockedResource=null;
         }
         const previous=Number.isFinite(Number(job.lastTickAt))&&Number(job.lastTickAt)>0?Number(job.lastTickAt):(Number.isFinite(Number(job.progressMs))?now:(Number(job.nextAt)>0?Number(job.nextAt)-Number(job.unitMs||0):now));
-        const elapsed=Math.max(0,now-previous);job.lastTickAt=now;
-        if(ratio>0&&elapsed>0){
+        const elapsed=Math.max(0,now-previous),resumedAfterFullRepair=Number(job.conditionRatio)===0&&ratio>0;job.lastTickAt=now;
+        if(ratio>0&&elapsed>0&&!resumedAfterFullRepair){
           job.progressMs=(Number(job.progressMs)||0)+elapsed*ratio;
           let guard=0;
           while(job.remaining>0&&job.progressMs>=job.unitMs&&guard++<10000){
