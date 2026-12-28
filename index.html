@@ -249,7 +249,7 @@
             if(!job.prepaid){
               cost=factory==="parts"?{iron:1}:getFactoryProductionCosts(job.unitId||"soldier");
               const missing=Object.entries(cost).filter(([id,n])=>(Number(economy.resources[id])||0)<n);
-              if(missing.length){job.blockedResource=missing[0][0];break}
+              if(missing.length){job.blockedResource=missing[0][0];job.progressMs=Math.min(Number(job.progressMs)||0,job.unitMs);break}
               Object.entries(cost).forEach(([id,n])=>economy.resources[id]-=n);
               economyChanged=true;
             }
