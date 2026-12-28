@@ -129,6 +129,7 @@
     }
     function getHousingCapacity(level){let n=40000;for(let i=2;i<=level;i++)n=ceilResource(n*1.15);return n}
     function getBarracksCapacity(level){let n=5000;for(let i=2;i<=level;i++)n=ceilResource(n*1.20);return n}
+    function getAirportCapacity(level){const n=Math.max(0,Math.min(5,Math.floor(Number(level)||0)));return {fighter:n,stealth:n}}
     function accrueEconomy(state,now=Date.now()){
       advanceBuildingRepairs(state,now);
       const elapsed=Math.max(0,Math.min(30*24*3600000,now-(Number(state.lastUpdate)||now))),hours=elapsed/3600000;
@@ -319,6 +320,7 @@
         if(id==="housing")detail+=" • جمعیت "+Math.floor(state.population).toLocaleString("fa-IR")+" / ظرفیت "+(level?getHousingCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
         if(id==="bank")detail+=" • مالیات "+(BANK_TAX_RATES[level]||0).toLocaleString("fa-IR")+" ارز / شهروند / ساعت";
         if(id==="barracks")detail+=" • ظرفیت "+(level?getBarracksCapacity(level).toLocaleString("fa-IR"):"ساخته نشده");
+        if(id==="airport"){const capacity=getAirportCapacity(level);detail+=" • ظرفیت استقرار: "+(level?capacity.fighter.toLocaleString("fa-IR")+" جت جنگنده + "+capacity.stealth.toLocaleString("fa-IR")+" رادارگریز":"ساخته نشده");}
         return '<article class="building"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div>'+(hpText?'<div class="building-detail">'+hpText+'</div>':'')+'<div class="building-detail">هزینه '+(level===0?"ساخت":"ارتقا به لول "+next.toLocaleString("fa-IR"))+': '+costText+'</div><button class="confirm economy-action" data-building="'+id+'" '+(level>=5||repairing?'disabled':'')+'>'+(repairing?"در حال تعمیر":level===0?"ساخت ساختمان":"ارتقا")+'</button></article>';
       }).join("");
       return productionPanelMarkup(country)+'<h2 class="section-title">اقتصاد و موجودی منابع</h2><section class="region"><span class="name">موجودی منابع</span><div class="count" style="line-height:2">'+resources+'</div><div class="count">جمعیت کشور: '+Math.floor(state.population).toLocaleString("fa-IR")+'</div></section><h2 class="section-title">ساختمان‌ها و تولیدات</h2><div class="buildings">'+cards+'</div>';
