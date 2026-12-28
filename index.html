@@ -490,10 +490,10 @@
           const condition=p.buildingCondition[id];
           if(!condition||!condition.repairUntil||now<condition.repairUntil)return;
           const repairedLevel=Math.max(1,(Number(p.levels[id])||1)-2);
-          const syncedLevel=Math.max(1,Number(data.globalLevels?.[id])||1);
-          p.levels[id]=syncedLevel;
+          const nextLevel=p.capturedFrom?Math.max(1,Number(data.globalLevels?.[id])||1):repairedLevel;
+          p.levels[id]=nextLevel;
           condition.repairUntil=0;
-          condition.hp=getBuildingMaxHp(id,syncedLevel);
+          condition.hp=getBuildingMaxHp(id,nextLevel);
           condition.lastRepairLevel=repairedLevel;
           condition.lastRepairedAt=now;
         });
