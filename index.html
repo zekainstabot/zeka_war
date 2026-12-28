@@ -732,7 +732,7 @@
       wireProvinceManagement(name);
       wireFactoryProduction(name);
       startFactoryProductionRefresh(name);
-      setInterval(()=>{processAirMissions(name);const battleState=processGroundBattles(name),status=document.getElementById("groundBattleStatus");if(status){const active=battleState.groundBattles.filter(b=>b.status==="active");const recent=battleState.groundBattles.filter(b=>b.status!=="active").slice(-3);status.textContent=active.length?active.map(b=>"نبرد با "+b.targetCountry+" • دور "+(b.rounds||0)+" • نیروهای مهاجم: "+armyTotal(b.units)).join(" | "):recent.length?recent.map(b=>b.result||b.status).join(" | "):"نبرد فعالی وجود ندارد."}},1000);
+
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
       function refreshMilitaryCapacity(){
         let used=0;militaryInputs.forEach(input=>{const unit=militaryUnits.find(item=>item.id===input.dataset.unit);used+=Math.max(0,Math.floor(Number(input.value)||0))*unit.space});
@@ -748,6 +748,16 @@
       }));
       refreshMilitaryCapacity();
     }
+    // One global game clock: battles and air missions continue while the player changes panels/countries.
+    setInterval(()=>{
+      const countries=allListedCountries();
+      countries.forEach(country=>{processAirMissions(country);processGroundBattles(country)});
+      const selected=localStorage.getItem("zekaWarCountry"),status=document.getElementById("groundBattleStatus");
+      if(status&&selected){
+        const state=loadProvinceCountry(selected),active=state.groundBattles.filter(b=>b.status==="active"),recent=state.groundBattles.filter(b=>b.status!=="active").slice(-3);
+        status.textContent=active.length?active.map(b=>"نبرد با "+b.targetCountry+" • دور "+(b.rounds||0)+" • نیروی مهاجم: "+armyTotal(b.units)).join(" | "):recent.length?recent.map(b=>b.result||b.status).join(" | "):"نبرد فعالی وجود ندارد.";
+      }
+    },1000);
     const saved=localStorage.getItem("zekaWarCountry");
     if(saved){showCountryPanel(saved)}
     else showRegions();
