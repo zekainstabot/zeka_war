@@ -630,8 +630,13 @@
       Object.keys(province.military).forEach(id=>{const count=Math.max(0,Math.floor(Number(province.military[id])||0)),max=MILITARY_UNIT_HP[id]||100;let hp=Array.isArray(province.militaryHealth[id])?province.militaryHealth[id].slice(0,count):[];while(hp.length<count)hp.push(max);hp.forEach((v,i)=>{if(v>0&&Math.random()<probability){hp[i]=Math.max(0,v-Math.max(0,Math.floor(damage)));damaged++}});hp=hp.filter(x=>x>0);province.militaryHealth[id]=hp;province.military[id]=hp.length});return damaged;
     }
     function processAirMissions(country,now=Date.now()){
-      const data=loadProvinceCountry(country);data.airMissions=Array.isArray(data.airMissions)?data.airMissions:[];let changed=false;
+      const data=loadProvinceCountry(country);
+      const rawMissions=Array.isArray(data.airMissions)?data.airMissions:[];
+      data.airMissions=rawMissions.filter(m=>m&&typeof m==="object"&&!Array.isArray(m));
+      let changed=data.airMissions.length!==rawMissions.length;
       data.airMissions.forEach(m=>{
+        const validMission=AIRCRAFT_NAMES[m.aircraftType]&&Number.isInteger(Number(m.baseProvince))&&Number(m.baseProvince)>=0&&Number(m.baseProvince)<data.provinces.length&&Number.isFinite(Number(m.count))&&Number(m.count)>0&&Number.isFinite(Number(m.impactAt))&&Number.isFinite(Number(m.returnAt))&&typeof m.targetCountry==="string"&&allListedCountries().includes(m.targetCountry)&&Number.isInteger(Number(m.targetProvince))&&Number(m.targetProvince)>=0&&PROVINCE_BUILDING_IDS.includes(m.buildingId);
+        if(!validMission){m.returned=true;changed=true;return}
         const ownCoefficient=Number(MILITARY_UNIT_DAMAGE[m.aircraftType])||0;
         const higherPriorityMission=allListedCountries().some(otherCountry=>{
           if(otherCountry===country)return false;
@@ -774,7 +779,9 @@
     function retreatGroundBattle(country,battleId){
       const data=loadProvinceCountry(country),battle=data.groundBattles.find(b=>b.id===battleId&&b.status==="active");
       if(!battle)return false;
-      const source=data.provinces[battle.sourceProvince];source.militaryHealth=source.militaryHealth||{};
+      const sourceIndex=Number(battle.sourceProvince),source=data.provinces[sourceIndex];
+      if(!Number.isInteger(sourceIndex)||!source||typeof source!=="object"){battle.status="failed";battle.finishedAt=Date.now();battle.result="استان مبدأ لشکر در دسترس نیست؛ عملیات لغو شد.";saveProvinceCountry(country,data);return false}
+      source.militaryHealth=source.militaryHealth||{};
       Object.keys(battle.units).forEach(id=>{
         const survivors=battle.health[id]||[];
         if(survivors.length){source.military[id]=(Number(source.military[id])||0)+survivors.length;source.militaryHealth[id]=[...(source.militaryHealth[id]||[]),...survivors]}
@@ -786,10 +793,18 @@
       const data=loadProvinceCountry(country);data.groundBattles=Array.isArray(data.groundBattles)?data.groundBattles:[];
       let changed=false;
       data.groundBattles.forEach(b=>{
+        if(!b||typeof b!=="object"||Array.isArray(b)){changed=true;return}
         if(b.status!=="active")return;
         let battleChanged=false;
+        const sourceIndex=Number(b.sourceProvince),source=data.provinces[sourceIndex];
+        if(!Number.isInteger(sourceIndex)||!source||typeof source!=="object"){
+          b.status="failed";b.finishedAt=now;b.result="استان مبدأ لشکر در دسترس نیست؛ عملیات لغو شد.";changed=true;return;
+        }
+        if(!b.units||typeof b.units!=="object"||Array.isArray(b.units)){
+          b.status="failed";b.finishedAt=now;b.result="اطلاعات نیروی لشکر نامعتبر است؛ عملیات لغو شد.";changed=true;return;
+        }
         const enemy=loadProvinceCountry(b.targetCountry),target=enemy.provinces?.[b.targetProvince];
-        if(!target){b.status="failed";b.result="استان هدف در دسترس نیست.";changed=true;battleChanged=true;return}
+        if(!target){b.status="failed";b.result="استان هدف در دسترس نیست.";changed=true;return}
         b.health=normalizeArmyHealth(b.units,b.health);
         if(target.owner===country){
           const source=data.provinces[b.sourceProvince];
