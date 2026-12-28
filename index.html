@@ -433,6 +433,105 @@
       document.getElementById("confirm").onclick=()=>{localStorage.setItem("zekaWarCountry",chosen);showCountryPanel(chosen)};
       document.getElementById("change").onclick=()=>showRegions();
     }
+
+    // سیستم پنج استان مستقل برای هر کشور
+    const PROVINCE_KEY_PREFIX="zekaWarProvinces_";
+    const PROVINCE_BUILDING_IDS=Object.keys(ECONOMY_BUILDINGS);
+    const PROVINCE_NAMES={
+      "ایران":["تهران","اصفهان","فارس","خراسان رضوی","آذربایجان شرقی"],
+      "آلمان":["بایرن","برلین","هامبورگ","هسن","نوردراین-وستفالن"],
+      "فرانسه":["ایل-دو-فرانس","پروانس-آلپ-کوت دازور","اوورنی-رون-آلپ","اوکسیتانی","نرماندی"],
+      "چین":["گوانگ‌دونگ","سیچوآن","شاندونگ","جیانگسو","ژجیانگ"],
+      "ژاپن":["هوکایدو","توهوکو","کانتو","کانسای","کیوشو"],
+      "روسیه":["مسکو","سن‌پترزبورگ","تاتارستان","سیبری","اورال"],
+      "ترکیه":["استانبول","آنکارا","ازمیر","آنتالیا","قونیه"],
+      "عراق":["بغداد","بصره","نینوا","اربیل","نجف"],
+      "عربستان سعودی":["ریاض","مکه","مدینه","منطقه شرقی","عسیر"],
+      "ایالات متحده آمریکا":["کالیفرنیا","تگزاس","فلوریدا","نیویورک","ایلینوی"],
+      "بریتانیا":["انگلستان","اسکاتلند","ولز","ایرلند شمالی","لندن"],
+      "هند":["ماهاراشترا","اوتر پرادش","تامیل نادو","راجستان","کرالا"],
+      "پاکستان":["پنجاب","سند","خیبر پختونخوا","بلوچستان","اسلام‌آباد"]
+    };
+    const DEFAULT_PROVINCE_SUFFIXES=["شمالی","جنوبی","شرقی","غربی","مرکزی"];
+    function getProvinceNames(country){
+      return PROVINCE_NAMES[country]||DEFAULT_PROVINCE_SUFFIXES.map(x=>country+" - "+x);
+    }
+    function provinceInitialState(name){
+      const levels={};PROVINCE_BUILDING_IDS.forEach(id=>levels[id]=1);
+      const buildingCondition={};PROVINCE_BUILDING_IDS.forEach(id=>buildingCondition[id]={hp:getBuildingMaxHp(id,1),repairUntil:0});
+      return {name,owner:null,resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0},population:1000,levels,buildingCondition,military:{}};
+    }
+    function loadProvinceCountry(country){
+      const key=PROVINCE_KEY_PREFIX+country;let data;
+      try{data=JSON.parse(localStorage.getItem(key)||"null")}catch(_){data=null}
+      if(!data||!Array.isArray(data.provinces)||data.provinces.length!==5){
+        data={country,globalLevels:{},provinces:getProvinceNames(country).map(n=>provinceInitialState(n)),colonies:[]};
+        PROVINCE_BUILDING_IDS.forEach(id=>data.globalLevels[id]=1);
+      }else{
+        data.globalLevels=data.globalLevels||{};
+        PROVINCE_BUILDING_IDS.forEach(id=>{if(!data.globalLevels[id])data.globalLevels[id]=1});
+        data.provinces.forEach((p,i)=>{
+          p.name=getProvinceNames(country)[i];p.resources=p.resources||{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0};
+          p.levels=p.levels||{};p.buildingCondition=p.buildingCondition||{};p.military=p.military||{};p.population=Number(p.population)||1000;
+          PROVINCE_BUILDING_IDS.forEach(id=>{if(!p.levels[id])p.levels[id]=1;if(!p.buildingCondition[id])p.buildingCondition[id]={hp:getBuildingMaxHp(id,p.levels[id]),repairUntil:0}});
+        });
+      }
+      return data;
+    }
+    function saveProvinceCountry(country,data){localStorage.setItem(PROVINCE_KEY_PREFIX+country,JSON.stringify(data))}
+    function provinceMilitaryUsed(military){
+      return Object.entries(military||{}).reduce((sum,[id,count])=>sum+(Number(count)||0)*(({soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5})[id]||0),0);
+    }
+    function renderProvinceManagement(country){
+      const data=loadProvinceCountry(country);
+      const cards=data.provinces.map((p,i)=>{
+        const repairing=Object.values(p.buildingCondition).filter(x=>x.repairUntil&&x.repairUntil>Date.now()).length;
+        const units=Object.entries(p.military).filter(([,n])=>Number(n)>0).map(([id,n])=>id+": "+n).join("، ")||"بدون نیروی مستقر";
+        return '<article class="building"><div class="building-top"><span class="building-icon">🏞️</span><span>'+p.name+'</span></div><div class="building-count">استان '+(i+1).toLocaleString("fa-IR")+'</div><div class="building-detail">جمعیت: '+p.population.toLocaleString("fa-IR")+' • سازه‌ها: '+PROVINCE_BUILDING_IDS.length.toLocaleString("fa-IR")+' • در حال تعمیر: '+repairing.toLocaleString("fa-IR")+'</div><div class="building-detail">نیروهای مستقر: '+units+'</div><div class="building-detail">ظرفیت پادگان: '+provinceMilitaryUsed(p.military).toLocaleString("fa-IR")+' / '+getBarracksCapacity(p.levels.barracks)+'</div><button class="confirm province-view" data-province="'+i+'">مدیریت استان</button></article>';
+      }).join("");
+      const options=data.provinces.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join("");
+      return '<h2 class="section-title">استان‌های کشور • ۵ استان</h2><p class="capacity-note">هر استان ۱۱ ساختمان مستقل، جمعیت، منابع و پادگان جداگانه دارد. ارتقای هر نوع ساختمان برای هر پنج استان کشور اعمال می‌شود.</p><div class="buildings">'+cards+'</div><h2 class="section-title">انتقال نیرو بین استان‌ها</h2><div class="region"><label>مبدأ <select id="transferFrom">'+options+'</select></label>　<label>مقصد <select id="transferTo">'+options+'</select></label><div class="capacity-note">نوع و تعداد نیرو را وارد کن تا از پادگان مبدأ به مقصد منتقل شود.</div><select id="transferUnit"><option value="soldier">سرباز</option><option value="truck">کامیون</option><option value="tank">تانک</option><option value="helicopter">هلیکوپتر</option><option value="drone">پهپاد</option><option value="fighter">جت جنگنده</option><option value="stealth">رادارگریز</option><option value="air_defense">پدافند</option><option value="artillery">توپخانه</option><option value="normal_missile">موشک عادی</option><option value="atomic_missile">موشک اتمی</option><option value="hydrogen_missile">موشک هیدروژنی</option></select> <input id="transferCount" type="number" min="1" step="1" value="1" style="width:90px"><button class="confirm" id="transferArmy">انتقال نیرو</button><div id="provinceMessage" class="capacity-note" role="status"></div></div><h2 class="section-title">لشکرکشی زمینی و فتح استان</h2><p class="capacity-note">استان فقط با لشکرکشی زمینی فتح می‌شود. تمام مدافعان استان هدف باید نابود شوند؛ استان بدون مدافع با ورود لشکر فوراً فتح می‌شود. حمله هوایی به‌تنهایی استان را فتح نمی‌کند.</p><div class="region"><label>کشور هدف <select id="conquestCountry">'+allListedCountries().filter(x=>x!==country).map(x=>'<option value="'+x+'">'+x+'</option>').join("")+'</select></label> <label>استان هدف <select id="conquestProvince">'+getProvinceNames(allListedCountries().filter(x=>x!==country)[0]||"کشور هدف").map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")+'</select></label><div class="capacity-note">مبدأ لشکرکشی را از استان‌های خودت انتخاب کن؛ واحدهای اعزامی از موجودی همان استان کسر می‌شوند.</div><label>استان مبدأ <select id="conquestSource">'+options+'</select></label><select id="conquestUnit"><option value="soldier">سرباز</option><option value="tank">تانک</option><option value="truck">کامیون</option><option value="helicopter">هلیکوپتر</option></select> <input id="conquestCount" type="number" min="1" value="1" style="width:90px"><button class="confirm" id="startConquest">اعزام لشکر زمینی</button><div id="conquestMessage" class="capacity-note" role="status"></div></div>';
+    }
+    function wireProvinceManagement(country){
+      const data=loadProvinceCountry(country);
+      const message=document.getElementById("provinceMessage");
+      document.querySelectorAll(".province-view").forEach(btn=>btn.addEventListener("click",()=>{
+        const p=data.provinces[Number(btn.dataset.province)];
+        const details=PROVINCE_BUILDING_IDS.map(id=>ECONOMY_BUILDINGS[id].name+": لول "+p.levels[id]+(p.buildingCondition[id].repairUntil?" (در حال تعمیر)":"")).join("\n");
+        alert(p.name+"\n"+details);
+      }));
+      document.getElementById("transferArmy").onclick=()=>{
+        const from=Number(document.getElementById("transferFrom").value),to=Number(document.getElementById("transferTo").value),unit=document.getElementById("transferUnit").value,count=Math.max(1,Math.floor(Number(document.getElementById("transferCount").value)||1));
+        if(from===to){message.textContent="استان مبدأ و مقصد باید متفاوت باشند.";return}
+        const a=data.provinces[from],b=data.provinces[to],have=Math.max(0,Math.floor(Number(a.military[unit])||0));
+        if(have<count){message.textContent="تعداد نیروهای مبدأ کافی نیست.";return}
+        const space=({soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5})[unit]||1;
+        if(provinceMilitaryUsed(b.military)+count*space>getBarracksCapacity(b.levels.barracks)){message.textContent="ظرفیت پادگان استان مقصد کافی نیست.";return}
+        a.military[unit]=have-count;b.military[unit]=(Number(b.military[unit])||0)+count;saveProvinceCountry(country,data);message.textContent="انتقال نیرو با موفقیت انجام شد.";
+      };
+      const target=document.getElementById("conquestCountry"),targetProvince=document.getElementById("conquestProvince");
+      target.onchange=()=>{targetProvince.innerHTML=getProvinceNames(target.value).map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")};
+      document.getElementById("startConquest").onclick=()=>{
+        const enemy=target.value,index=Number(targetProvince.value),source=Number(document.getElementById("conquestSource").value),unit=document.getElementById("conquestUnit").value,count=Math.max(1,Math.floor(Number(document.getElementById("conquestCount").value)||1));
+        const own=data.provinces[source],have=Math.max(0,Math.floor(Number(own.military[unit])||0));
+        const enemyData=loadProvinceCountry(enemy),defender=enemyData.provinces[index];
+        if(have<count){document.getElementById("conquestMessage").textContent="نیروی کافی در پادگان استان مبدأ وجود ندارد.";return}
+        const attackSpace=({soldier:1,truck:3,tank:5,helicopter:7})[unit];
+        if(!attackSpace){document.getElementById("conquestMessage").textContent="در این مرحله فقط نیروهای زمینی قابل اعزام هستند.";return}
+        if(provinceMilitaryUsed(own.military)<count*attackSpace){document.getElementById("conquestMessage").textContent="ظرفیت نیروهای اعزامی نامعتبر است.";return}
+        const defenders=Object.values(defender.military||{}).reduce((s,n)=>s+(Number(n)||0),0);
+        if(defenders>0){document.getElementById("conquestMessage").textContent="استان هنوز مدافع دارد؛ تا نابودی تمام مدافعان فتح نمی‌شود. نبرد کامل هنوز به این بخش متصل نشده است.";return}
+        own.military[unit]=have-count;
+        defender.owner=country;defender.capturedFrom=enemy;defender.capturedAt=Date.now();
+        PROVINCE_BUILDING_IDS.forEach(id=>{
+          const condition=defender.buildingCondition[id]||{hp:getBuildingMaxHp(id,defender.levels[id]),repairUntil:0};
+          if(!condition.repairUntil||condition.repairUntil<=Date.now())defender.levels[id]=data.globalLevels[id]||1;
+        });
+        if(!data.colonies.includes(enemy))data.colonies.push(enemy);
+        saveProvinceCountry(country,data);saveProvinceCountry(enemy,enemyData);
+        document.getElementById("conquestMessage").textContent="استان "+defender.name+" فتح شد. نام اصلی حفظ شد؛ ساختمان‌های در حال تعمیر پس از پایان تعمیر با سطح کشور فاتح هماهنگ می‌شوند.";
+      };
+    }
     function showCountryPanel(name){
       const buildings=[
         {icon:"🏘️",name:"شهرک مسکونی",detail:"ظرفیت هر شهرک: ۲۰٬۰۰۰ نفر"},
@@ -467,13 +566,14 @@
       let factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem(factoryLevelKey))||1));
       const factoryPanel='<h2 class="section-title">کارخانه نظامی</h2><p class="capacity-note">لول فعلی کارخانه: <strong id="factoryLevelValue">'+factoryLevel+'</strong> از ۵</p><div class="buildings">'+militaryFactoryLevels.map(item=>'<article class="building" style="min-height:0;'+(item.level<=factoryLevel?'border-color:var(--green)':'opacity:.65')+'"><div class="building-top"><span>🏭</span><span>لول '+item.level+'</span>'+(item.level<=factoryLevel?'<span style="color:var(--green);font-size:11px"> • آزاد</span>':'<span style="color:var(--muted);font-size:11px"> • قفل</span>')+'</div><div class="building-detail">'+item.units.join('، ')+'</div></article>').join('')+'</div><div class="panel-actions"><button class="confirm" type="button" disabled>هزینه ارتقای لول بعداً تعیین می‌شود</button></div><p class="capacity-note">برد موشک‌ها محدودیت ندارد. تا زمان تعیین هزینه ارتقا، افزایش لول از داخل بازی غیرفعال است.</p>';
       const militaryPanel='<h2 class="section-title">مدیریت ظرفیت پادگان</h2><p class="capacity-note">ظرفیت هر پادگان ۵٬۰۰۰ واحد است. تعداد نیروها و تجهیزات را وارد کن؛ همه موارد از همین ظرفیت مشترک استفاده می‌کنند.</p><div class="military-summary"><div class="military-stat">ظرفیت کل<strong>۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong id="militaryUsed">۰</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong id="militaryFree">۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت حمل سرباز<strong id="truckCapacity">۰</strong></div></div><div id="militaryWarning" class="capacity-note" role="status">مجموع ظرفیت اشغال‌شده نباید از ۵٬۰۰۰ بیشتر شود.</div><div class="military-units">'+unitCards+'</div>';
-      app.innerHTML='<h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p>'+renderEconomyPanel(name)+factoryPanel+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><section class="region wide" style="margin-top:20px"><span class="name">🤖 هوش مصنوعی کشورهای جهان</span><span class="count" id="aiCountryStatus">کشورهای رقیب در حال برنامه‌ریزی مستقل هستند.</span></section><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>'
+      app.innerHTML='<h1 class="heading">🏛️ '+name+'</h1><p class="hint">به مرکز مدیریت کشور خودت خوش آمدی. اینجا نقطه شروع اداره کشور تو در Zeka War است.</p>'+renderEconomyPanel(name)+renderProvinceManagement(name)+factoryPanel+militaryPanel+'<div class="panel-actions"><section class="region"><span class="name">📋 اطلاعات کشور</span><span class="count">مشخصات و وضعیت کلی کشور</span></section><section class="region"><span class="name">🏛️ مدیریت کشور</span><span class="count">ابزارهای اداره کشور در مراحل بعد اضافه می‌شوند</span></section><section class="region"><span class="name">🌐 جایگاه جهانی</span><span class="count">روابط و وضعیت کشور در جهان</span></section><section class="region"><span class="name">📊 گزارش کشور</span><span class="count">گزارش‌های مدیریتی در ادامه توسعه می‌یابند</span></section></div><section class="region wide" style="margin-top:20px"><span class="name">🤖 هوش مصنوعی کشورهای جهان</span><span class="count" id="aiCountryStatus">کشورهای رقیب در حال برنامه‌ریزی مستقل هستند.</span></section><div style="display:flex;justify-content:center;margin-top:22px"><button class="back" id="changeCountry">تغییر کشور</button></div>'
       document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
       const aiCountryCount=allListedCountries().filter(country=>country!==name).length;
       const aiStatus=document.getElementById("aiCountryStatus");
       if(aiStatus)aiStatus.textContent=aiCountryCount.toLocaleString("fa-IR")+" کشور رقیب • تصمیم‌گیری مستقل هر ۶۰ ثانیه • برنامه‌ریزی فعال؛ اجرای ساخت پس از تعیین هزینه‌ها فعال می‌شود.";
 
       wireEconomyActions(name);
+      wireProvinceManagement(name);
       wireFactoryProduction(name);
       startFactoryProductionRefresh(name);
       const militaryInputs=[...app.querySelectorAll("[data-unit]")];
