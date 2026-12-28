@@ -636,12 +636,13 @@
         const higherPriorityMission=allListedCountries().some(otherCountry=>{
           if(otherCountry===country)return false;
           const otherData=getStoredCountryState(otherCountry);
-          return (otherData?.airMissions||[]).some(other=>
-            !other.impactDone&&!other.returned&&Number(other.impactAt)===Number(m.impactAt)&&
-            other.targetCountry===m.targetCountry&&Number(other.targetProvince)===Number(m.targetProvince)&&
-            other.buildingId===m.buildingId&&
-            (Number(MILITARY_UNIT_DAMAGE[other.aircraftType])||0)>ownCoefficient
-          );
+          return (otherData?.airMissions||[]).some(other=>{
+            if(other.impactDone||other.returned||Number(other.impactAt)!==Number(m.impactAt)||
+              other.targetCountry!==m.targetCountry||Number(other.targetProvince)!==Number(m.targetProvince)||
+              other.buildingId!==m.buildingId)return false;
+            const otherCoefficient=Number(MILITARY_UNIT_DAMAGE[other.aircraftType])||0;
+            return otherCoefficient>ownCoefficient||(otherCoefficient===ownCoefficient&&otherCountry<country);
+          });
         });
         if(!m.impactDone&&now>=m.impactAt&&!higherPriorityMission){
           const enemy=loadProvinceCountry(m.targetCountry),p=enemy.provinces?.[m.targetProvince];
