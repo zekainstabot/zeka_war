@@ -768,6 +768,14 @@
         const enemy=loadProvinceCountry(b.targetCountry),target=enemy.provinces?.[b.targetProvince];
         if(!target){b.status="failed";b.result="استان هدف در دسترس نیست.";changed=true;battleChanged=true;return}
         b.health=normalizeArmyHealth(b.units,b.health);
+        if(target.owner===country){
+          const source=data.provinces[b.sourceProvince];
+          if(source){source.military=source.military||{};source.militaryHealth=source.militaryHealth||{};
+            Object.keys(b.units).forEach(id=>{const survivors=b.health[id]||[];if(survivors.length){source.military[id]=(Number(source.military[id])||0)+survivors.length;source.militaryHealth[id]=[...(source.militaryHealth[id]||[]),...survivors]}});
+          }
+          b.status="failed";b.finishedAt=now;b.result="استان پیش از رسیدن لشکر تحت کنترل شما قرار گرفت؛ نیروهای باقی‌مانده بازگشتند.";
+          changed=true;return;
+        }
         target.militaryHealth=normalizeArmyHealth(target.military,target.militaryHealth);
         let guard=0;
         while(b.status==="active"&&now>=b.nextRoundAt&&guard++<500){
@@ -839,12 +847,13 @@
       document.getElementById("startConquest").onclick=()=>{
         const enemy=target.value,index=Number(targetProvince.value),source=Number(document.getElementById("conquestSource").value),own=loadProvinceCountry(country),enemyData=loadProvinceCountry(enemy),defender=enemyData.provinces[index],attacking=own.provinces[source],now=Date.now();
         const units={soldier:Math.max(0,Math.floor(Number(document.getElementById("attackSoldier").value)||0)),tank:Math.max(0,Math.floor(Number(document.getElementById("attackTank").value)||0)),helicopter:Math.max(0,Math.floor(Number(document.getElementById("attackHelicopter").value)||0)),truck:Math.max(0,Math.floor(Number(document.getElementById("attackTruck").value)||0))};
-        const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source);
+        const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source),targetActive=own.groundBattles.some(b=>b.status==="active"&&b.targetCountry===enemy&&b.targetProvince===index);
         const msg=document.getElementById("conquestMessage");
         if(enemy===country||enemyData.isEliminated||(enemyData.isColony&&enemyData.colonyOf===country)||!defender){msg.textContent="کشور یا استان هدف نامعتبر است یا برای همیشه حذف شده است.";return}
         if(!total||(!units.soldier&&!units.tank&&!units.helicopter)){msg.textContent="حداقل یک نیروی رزمی انتخاب کن؛ کامیون به‌تنهایی نمی‌جنگد.";return}
         if(units.soldier>units.truck*SOLDIERS_PER_TRUCK){msg.textContent="برای این تعداد سرباز کامیون کافی نیست؛ هر کامیون ۲۵ سرباز حمل می‌کند.";return}
         if(active){msg.textContent="از این استان یک لشکر دیگر در حال عملیات است.";return}
+        if(targetActive){msg.textContent="برای این استان قبلاً یک لشکر در حال عملیات است.";return}
         if(space>getBarracksCapacity(attacking.levels.barracks)){msg.textContent="ظرفیت پادگان مبدأ برای این لشکر کافی نیست.";return}
         for(const [id,count] of Object.entries(units)){if((Number(attacking.military[id])||0)<count){msg.textContent="تعداد "+id+" در پادگان استان مبدأ کافی نیست.";return}}
         if(attacking.owner&&attacking.owner!==country){msg.textContent="از استانِ تحت کنترل کشور دیگری نمی‌توانی لشکر اعزام کنی.";return}
