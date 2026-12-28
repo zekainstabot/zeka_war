@@ -566,7 +566,7 @@
         if(!m.returned&&now>=m.returnAt){
           const base=data.provinces[m.baseProvince],type=m.aircraftType,survivors=Math.max(0,Math.min(m.count,Number(m.survivors??(m.count-(m.aircraftLost||0)))||0));
           if(base){
-            if((Number(base.levels?.airport)||0)>0){
+            if((Number(base.levels?.airport)||0)>0&&!base.buildingCondition?.airport?.destroyed&&!(base.buildingCondition?.airport?.repairUntil&&now<base.buildingCondition.airport.repairUntil)){
               base.aircraft=base.aircraft||{fighter:0,stealth:0};base.aircraft[type]=Math.max(0,Number(base.aircraft[type])||0)-m.count+survivors;
               base.aircraftHealth=base.aircraftHealth||{};const hp=Array.isArray(base.aircraftHealth[type])?base.aircraftHealth[type]:[];while(hp.length<base.aircraft[type])hp.push(MILITARY_UNIT_HP[type]||550);base.aircraftHealth[type]=hp.slice(0,base.aircraft[type]);
             }else{
