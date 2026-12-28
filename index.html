@@ -412,7 +412,7 @@
     }
     function wireEconomyActions(country){
       app.querySelectorAll(".economy-action").forEach(button=>button.addEventListener("click",()=>{
-        const id=button.dataset.building,b=ECONOMY_BUILDINGS[id];let state=getEconomyState(country);accrueEconomy(state);
+        const id=button.dataset.building,b=ECONOMY_BUILDINGS[id];let state=getEconomyState(country);accrueEconomy(state,Date.now(),country);
         const level=Number(state.levels[id])||0;if(level>=5||state.buildingCondition?.[id]?.repairUntil)return;
         const cost=level===0?b.cost:buildingUpgradeCost(id,level+1);
         const missing=Object.entries(cost).filter(([r,n])=>(Number(state.resources[r])||0)<n);
