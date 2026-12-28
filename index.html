@@ -69,12 +69,13 @@
       oil:{name:"تأسیسات نفتی",icon:"🛢️",cost:{gold:25,currency:25000,power:20,iron:20,parts:20},auto:true,base:10,growth:0.20,resource:"oil"},
       barracks:{name:"پادگان نظامی",icon:"🪖",cost:{gold:25,currency:25000,power:20,iron:20,parts:20},auto:false,capacity:5000,capacityGrowth:0.20},
       gold_mine:{name:"معدن طلا",icon:"🪙",cost:{currency:1000},auto:true,base:15,growth:0.15,resource:"gold"},
-      bank:{name:"بانک",icon:"🏦",cost:{gold:25},auto:true}
+      bank:{name:"بانک",icon:"🏦",cost:{gold:25},auto:true},
+      airport:{name:"فرودگاه",icon:"✈️",cost:{gold:50,currency:50000,power:50,iron:50,parts:50},auto:false}
     };
     const ECONOMY_RESOURCE_NAMES={gold:"طلا",currency:"ارز",food:"غذا",power:"برق",iron:"آهن",parts:"قطعه",oil:"نفت"};
     const BANK_TAX_RATES=[0,0.03,0.05,0.07,0.09,0.11];
     function ceilResource(value){return Math.ceil(value-1e-10)}
-    const BUILDING_BASE_HP={housing:1200,food:900,power:1300,iron:1200,parts:1400,military_factory:1800,oil:1400,barracks:2000,gold_mine:1200,bank:1600};
+    const BUILDING_BASE_HP={housing:1200,food:900,power:1300,iron:1200,parts:1400,military_factory:1800,oil:1400,barracks:2000,gold_mine:1200,bank:1600,airport:2400};
     const MILITARY_UNIT_HP={soldier:100,truck:180,tank:500,helicopter:400,drone:150,fighter:550,stealth:700,air_defense:350,artillery:400,normal_missile:80,atomic_missile:120,hydrogen_missile:160};
     const MILITARY_UNIT_DAMAGE={soldier:10,truck:0,tank:50,helicopter:40,drone:25,fighter:60,stealth:80,air_defense:15,artillery:55,normal_missile:100,atomic_missile:250,hydrogen_missile:400};
     const MILITARY_UNIT_DEFENSE={soldier:5,truck:5,tank:45,helicopter:25,drone:10,fighter:35,stealth:50,air_defense:60,artillery:15,normal_missile:0,atomic_missile:0,hydrogen_missile:0};
