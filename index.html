@@ -451,7 +451,11 @@
       const state=getStoredCountryState(name);return !!(state&&(state.isEliminated||state.isColony));
     }
     function getAttackableCountries(current){
-      return allListedCountries().filter(name=>name!==current&&!getStoredCountryState(name)?.isEliminated);
+      return allListedCountries().filter(name=>{
+        if(name===current)return false;
+        const state=getStoredCountryState(name);
+        return !(state&&(state.isEliminated||(state.isColony&&state.colonyOf===current)));
+      });
     }
     function initializeCountryAI(){
       const states=loadAIStates();
@@ -704,23 +708,30 @@
         attackerData.colonies=Array.isArray(attackerData.colonies)?attackerData.colonies:[];
         if(!enemyData.isColony&&!attackerData.colonies.includes(battle.targetCountry))attackerData.colonies.push(battle.targetCountry);
         let transferredPopulation=0;
+        const returnProvince=attackerData.provinces[battle.sourceProvince]||attackerData.provinces[0];
+        returnProvince.military=returnProvince.military||{};
+        returnProvince.militaryHealth=returnProvince.militaryHealth||{};
         enemyData.provinces.forEach(p=>{
           const population=Math.max(0,Number(p.population)||0);
           transferredPopulation+=Math.floor(population/2);
           p.population=Math.ceil(population/2);
-          // A colony has no independent army; surviving occupiers return to the conqueror.
+          // Return every surviving occupier from every captured province, preserving remaining HP.
+          p.military=p.military||{};p.militaryHealth=p.militaryHealth||{};
+          Object.keys(p.military).forEach(id=>{
+            const count=Math.max(0,Math.floor(Number(p.military[id])||0));
+            if(!count)return;
+            const maxHp=Number(MILITARY_UNIT_HP?.[id])||100;
+            const health=Array.isArray(p.militaryHealth[id])?p.militaryHealth[id].slice(0,count):[];
+            while(health.length<count)health.push(maxHp);
+            const survivors=health.filter(h=>Number(h)>0);
+            if(!survivors.length)return;
+            returnProvince.military[id]=(Number(returnProvince.military[id])||0)+survivors.length;
+            returnProvince.militaryHealth[id]=[...(returnProvince.militaryHealth[id]||[]),...survivors];
+          });
+          // A colony has no independent army or resources.
           p.military={};p.militaryHealth={};
           p.aircraft={fighter:0,stealth:0};
           p.resources={gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0};
-        });
-        const returnProvince=attackerData.provinces[battle.sourceProvince]||attackerData.provinces[0];
-        returnProvince.military=returnProvince.military||{};
-        returnProvince.militaryHealth=returnProvince.militaryHealth||{};
-        Object.keys(battle.units||{}).forEach(id=>{
-          const survivors=Array.isArray(battle.health?.[id])?battle.health[id]:[];
-          if(!survivors.length)return;
-          returnProvince.military[id]=(Number(returnProvince.military[id])||0)+survivors.length;
-          returnProvince.militaryHealth[id]=[...(returnProvince.militaryHealth[id]||[]),...survivors];
         });
         attackerData.provinces[0].population=(Number(attackerData.provinces[0].population)||0)+transferredPopulation;
         enemyData.airMissions=[];
