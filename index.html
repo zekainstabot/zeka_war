@@ -502,7 +502,7 @@
         }else if(!queue.military_factory&&Number(economy.levels.military_factory)>0){
           const choices=["hydrogen_missile","atomic_missile","normal_missile"],factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem("zekaWarMilitaryFactoryLevel_"+countryName))||1));
           const missile=choices.find(id=>({normal_missile:1,atomic_missile:3,hydrogen_missile:4})[id]<=factoryLevel&&Object.entries(getFactoryProductionCosts(id)).every(([r,n])=>(Number(economy.resources[r])||0)>=n));
-          if(missile){const space={normal_missile:1,atomic_missile:3,hydrogen_missile:5}[missile];queue.military_factory={unitId:missile,unitSpace:space,remaining:1,completed:0,unitMs:space*60000,progressMs:0,lastTickAt:now,nextAt:now+space*60000,prepaid:false};saveFactoryQueue(countryName,queue);action={type:"produce_missile",target:missile,label:"تولید "+missile,status:"started"}}
+          if(missile){const space={normal_missile:1,atomic_missile:3,hydrogen_missile:5}[missile],used=provinceMilitaryUsed(inventory),capacity=getBarracksCapacity(Number(economy.levels.barracks)||1);if(used+space<=capacity){queue.military_factory={unitId:missile,unitSpace:space,remaining:1,completed:0,unitMs:space*60000,progressMs:0,lastTickAt:now,nextAt:now+space*60000,prepaid:false};saveFactoryQueue(countryName,queue);action={type:"produce_missile",target:missile,label:"تولید "+missile,status:"started"}}}
         }
         const ready=["hydrogen_missile","atomic_missile","normal_missile"].find(id=>(Number(inventory[id])||0)>0);
         if(ready){
