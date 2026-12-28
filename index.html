@@ -476,9 +476,30 @@
           PROVINCE_BUILDING_IDS.forEach(id=>{if(!p.levels[id])p.levels[id]=1;if(!p.buildingCondition[id])p.buildingCondition[id]={hp:getBuildingMaxHp(id,p.levels[id]),repairUntil:0}});
         });
       }
+      advanceProvinceRepairs(data);
+      saveProvinceCountry(country,data);
       return data;
     }
     function saveProvinceCountry(country,data){localStorage.setItem(PROVINCE_KEY_PREFIX+country,JSON.stringify(data))}
+    function advanceProvinceRepairs(data,now=Date.now()){
+      if(!data||!Array.isArray(data.provinces))return data;
+      data.provinces.forEach(p=>{
+        p.buildingCondition=p.buildingCondition||{};
+        p.levels=p.levels||{};
+        PROVINCE_BUILDING_IDS.forEach(id=>{
+          const condition=p.buildingCondition[id];
+          if(!condition||!condition.repairUntil||now<condition.repairUntil)return;
+          const repairedLevel=Math.max(1,(Number(p.levels[id])||1)-2);
+          const syncedLevel=Math.max(1,Number(data.globalLevels?.[id])||1);
+          p.levels[id]=syncedLevel;
+          condition.repairUntil=0;
+          condition.hp=getBuildingMaxHp(id,syncedLevel);
+          condition.lastRepairLevel=repairedLevel;
+          condition.lastRepairedAt=now;
+        });
+      });
+      return data;
+    }
     function provinceMilitaryUsed(military){
       return Object.entries(military||{}).reduce((sum,[id,count])=>sum+(Number(count)||0)*(({soldier:1,truck:3,tank:5,helicopter:7,drone:2,fighter:10,stealth:15,air_defense:4,artillery:8,normal_missile:1,atomic_missile:3,hydrogen_missile:5})[id]||0),0);
     }
