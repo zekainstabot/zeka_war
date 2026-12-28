@@ -465,7 +465,7 @@
     function provinceInitialState(name){
       const levels={};PROVINCE_BUILDING_IDS.forEach(id=>levels[id]=1);
       const buildingCondition={};PROVINCE_BUILDING_IDS.forEach(id=>buildingCondition[id]={hp:getBuildingMaxHp(id,1),repairUntil:0});
-      return {name,owner:null,resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0},population:1000,levels,buildingCondition,military:{}};
+      return {name,owner:null,resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0},population:1000,levels,buildingCondition,military:{},aircraft:{fighter:0,stealth:0}};
     }
     function loadProvinceCountry(country){
       const key=PROVINCE_KEY_PREFIX+country;let data;
@@ -482,6 +482,7 @@
           PROVINCE_BUILDING_IDS.forEach(id=>{if(!p.levels[id])p.levels[id]=1;if(!p.buildingCondition[id])p.buildingCondition[id]={hp:getBuildingMaxHp(id,p.levels[id]),repairUntil:0}});
         });
       }
+      data.airMissions=Array.isArray(data.airMissions)?data.airMissions:[];
       advanceProvinceRepairs(data);
       saveProvinceCountry(country,data);
       return data;
