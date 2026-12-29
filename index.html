@@ -1015,7 +1015,18 @@
           b.status="failed";b.finishedAt=now;b.result="اطلاعات نیروی لشکر نامعتبر است؛ عملیات لغو شد.";changed=true;return;
         }
         const enemy=loadProvinceCountry(b.targetCountry),target=enemy.provinces?.[b.targetProvince];
-        if(!target){b.status="failed";b.result="استان هدف در دسترس نیست.";changed=true;return}
+        if(!target){
+          source.military=source.military||{};source.militaryHealth=source.militaryHealth||{};
+          Object.keys(b.units||{}).forEach(id=>{
+            const survivors=Array.isArray(b.health?.[id])?b.health[id].filter(h=>Number(h)>0):[];
+            if(survivors.length){
+              source.military[id]=(Number(source.military[id])||0)+survivors.length;
+              source.militaryHealth[id]=[...(source.militaryHealth[id]||[]),...survivors];
+            }
+          });
+          b.status="failed";b.finishedAt=now;b.result="استان هدف در دسترس نیست؛ نیروهای باقی‌مانده به مبدأ بازگشتند.";
+          changed=true;return;
+        }
         b.health=normalizeArmyHealth(b.units,b.health);
         if(target.owner===country){
           const source=data.provinces[b.sourceProvince];
@@ -1160,6 +1171,7 @@
       check("صحت ذخیره و بارگذاری تمام کشورها",()=>runWorldPersistenceTest().roundTripFailures===0);
       check("یکپارچگی پیوند مالک و مستعمره در جهان",()=>auditWorldOwnership().ok);
       check("سلامت داده‌های اقتصادی همه کشورها",()=>auditWorldEconomies().ok);
+      check("ذخیره، ادامه و عدم تکرار مأموریت زمینی و هوایی پس از بارگذاری",()=>runWarMissionPersistenceFixtureTest().ok);
       return results;
     }
     function auditWorldOwnership(){
@@ -1224,6 +1236,38 @@
         if(restored.country!==id||restored.colonyOf!==owners[step]||restored.isEliminated||restored.provinces.some(p=>p.owner!==owners[step])||load(owners[step]).colonies.filter(n=>n===id).length!==1)return false;
       }
       return !load(owners[0]).colonies.includes(id)&&!load(owners[1]).colonies.includes(id)&&!load(owners[2]).colonies.includes(id)&&load(owners[3]).colonies.includes(id)&&load(id).country===id;
+    }
+    function runWarMissionPersistenceFixtureTest(){
+      const names=allListedCountries().filter(n=>!isCountryUnavailable(n));
+      if(names.length<2)return {ok:false,error:"برای تست دو کشور مستقل لازم است."};
+      const attacker=names[0],defender=names[1],keys=[PROVINCE_KEY_PREFIX+attacker,PROVINCE_KEY_PREFIX+defender],old=keys.map(k=>localStorage.getItem(k));
+      try{
+        const makeProvince=owner=>({
+          owner,levels:Object.fromEntries(PROVINCE_BUILDING_IDS.map(id=>[id,1])),
+          buildingCondition:Object.fromEntries(PROVINCE_BUILDING_IDS.map(id=>[id,{hp:getBuildingMaxHp(id,1),repairUntil:0}])),
+          military:{},militaryHealth:{},aircraft:{fighter:0,stealth:0},aircraftHealth:{},population:1000,
+          resources:{gold:0,currency:0,food:0,power:0,iron:0,parts:0,oil:0}
+        });
+        const a={country:attacker,globalLevels:Object.fromEntries(PROVINCE_BUILDING_IDS.map(id=>[id,1])),colonies:[],provinces:Array.from({length:5},()=>makeProvince(attacker)),airMissions:[],missileMissions:[],groundBattles:[]};
+        const d={country:defender,globalLevels:Object.fromEntries(PROVINCE_BUILDING_IDS.map(id=>[id,1])),colonies:[],provinces:Array.from({length:5},()=>makeProvince(defender)),airMissions:[],missileMissions:[],groundBattles:[]};
+        const now=Date.now()+100000;
+        a.provinces[0].aircraft.fighter=1;a.provinces[0].aircraftHealth.fighter=[MILITARY_UNIT_HP.fighter];
+        a.groundBattles.push({id:"persist-ground-"+now,status:"active",sourceProvince:0,targetCountry:defender,targetProvince:0,units:{tank:1},health:{tank:[MILITARY_UNIT_HP.tank]},rounds:0,startedAt:now-GROUND_ROUND_MS,nextRoundAt:now});
+        a.airMissions.push({id:"persist-air-"+now,baseProvince:0,aircraftType:"fighter",count:1,targetCountry:defender,targetProvince:1,buildingId:"housing",launchAt:now-AIR_IMPACT_MS,impactAt:now,returnAt:now+1000,impactDone:false,returned:false,survivors:1,aircraftLost:0});
+        saveProvinceCountry(attacker,a);saveProvinceCountry(defender,d);
+        processGroundBattles(attacker,now);processAirMissions(attacker,now);
+        let after=loadProvinceCountry(attacker);
+        const ground=after.groundBattles.find(x=>x.id==="persist-ground-"+now);
+        const air=after.airMissions.find(x=>x.id==="persist-air-"+now);
+        const firstPass=!!ground&&ground.rounds===1&&!!air&&air.impactDone&&after.provinces[0].aircraft.fighter===0;
+        processGroundBattles(attacker,now);processAirMissions(attacker,now);
+        after=loadProvinceCountry(attacker);
+        const noDuplicate=after.groundBattles.find(x=>x.id==="persist-ground-"+now)?.rounds===1&&after.airMissions.find(x=>x.id==="persist-air-"+now)?.impactDone===true;
+        processAirMissions(attacker,now+1000);
+        after=loadProvinceCountry(attacker);
+        const returned=!after.airMissions.some(x=>x.id==="persist-air-"+now)&&after.provinces[0].aircraft.fighter===1;
+        return {ok:firstPass&&noDuplicate&&returned,firstPass,noDuplicate,returned};
+      }finally{keys.forEach((k,i)=>{if(old[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,old[i])});}
     }
     function runWorldStressTest(){
       const started=Date.now(),names=allListedCountries(),rounds=25;let records=0,bytes=0;
@@ -1310,6 +1354,17 @@
     }
     // Start AI only after province, economy, production and mission systems are initialized.
     startCountryAI();
+    // Resume saved operations immediately on startup; subsequent ticks keep advancing them.
+    function resumePersistentWarOperations(now=Date.now()){
+      const countries=allListedCountries();
+      countries.forEach(country=>{
+        processAirMissions(country,now);
+        processMissileMissions(country,now);
+        processGroundBattles(country,now);
+      });
+      return {countries:countries.length,resumedAt:now};
+    }
+    resumePersistentWarOperations();
     // One global game clock: battles and air missions continue while the player changes panels/countries.
     setInterval(()=>{
       const countries=allListedCountries();
