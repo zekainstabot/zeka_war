@@ -510,6 +510,16 @@
         }
         localStorage.setItem(MILITARY_STORAGE_PREFIX+countryName,JSON.stringify(inventory));
         if(action?.type==="deploy_defense")saveProvinceCountry(countryName,provinceData);
+        if(!action&&!Number(inventory.air_defense)&&!getFactoryQueue(countryName).military_factory){
+          const factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem("zekaWarMilitaryFactoryLevel_"+countryName))||1));
+          const defenseCost=getFactoryProductionCosts("air_defense"),queue=getFactoryQueue(countryName);
+          const canProduce=factoryLevel>=2&&Number(economy.levels.military_factory)>0&&Object.entries(defenseCost).every(([resource,amount])=>(Number(economy.resources[resource])||0)>=amount)&&provinceMilitaryUsed(inventory)+4<=getBarracksCapacity(Number(economy.levels.barracks)||1);
+          if(canProduce){
+            queue.military_factory={unitId:"air_defense",unitSpace:4,remaining:1,completed:0,unitMs:4*60000,progressMs:0,lastTickAt:now,nextAt:now+4*60000,prepaid:false};
+            saveFactoryQueue(countryName,queue);
+            action={type:"produce_defense",target:"air_defense",label:"تولید پدافند برای مقابله با موشک ورودی",status:"started"};
+          }
+        }
       }
       if(!action)for(const id of ordered){
         const level=Math.max(0,Number(economy.levels[id])||0);if(level>=5)continue;
@@ -1018,7 +1028,8 @@
       const incoming=(data.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===country).length;
       const defenses=data.provinces.reduce((n,p)=>n+(Number(p.military?.air_defense)||0),0);
       const activeAir=data.airMissions.filter(m=>!m.returned).length,activeGround=data.groundBattles.filter(m=>m.status==="active").length;
-      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+'</div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<button class="confirm" id="runIntegrityTests" type="button">اجرای تست‌های سلامت و نبرد</button><div class="capacity-note" id="integrityTestStatus" role="status">تست‌ها بدون تغییر در ذخیره بازی اجرا می‌شوند.</div></section>';
+      const unitCosts=Object.entries({soldier:"سرباز",truck:"کامیون",tank:"تانک",helicopter:"هلیکوپتر",drone:"پهپاد",fighter:"جت جنگنده",stealth:"رادارگریز",air_defense:"پدافند",artillery:"توپخانه",normal_missile:"موشک عادی",atomic_missile:"موشک اتمی",hydrogen_missile:"موشک هیدروژنی"}).map(([id,label])=>{const cost=getFactoryProductionCosts(id);return '<div class="capacity-note">'+label+': '+Object.entries(cost).map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+': '+amount).join(' • ')+'</div>'}).join("");
+      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+'</div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<div class="capacity-note"><strong>هزینه تولید تجهیزات نظامی</strong></div>'+unitCosts+'<button class="confirm" id="runIntegrityTests" type="button">اجرای تست‌های سلامت و نبرد</button><div class="capacity-note" id="integrityTestStatus" role="status">تست‌ها بدون تغییر در ذخیره بازی اجرا می‌شوند.</div></section>';
     }
     function runGameIntegrityTests(){
       const results=[];
