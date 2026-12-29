@@ -702,13 +702,16 @@
           if(otherCountry===country)return false;
           const otherData=getStoredCountryState(otherCountry);
           return (otherData?.airMissions||[]).some(other=>{
-            if(other.impactDone||other.returned||Number(other.impactAt)!==Number(m.impactAt)||
+            if(other.returned||Number(other.impactAt)!==Number(m.impactAt)||
               other.targetCountry!==m.targetCountry||Number(other.targetProvince)!==Number(m.targetProvince)||
               other.buildingId!==m.buildingId)return false;
             const otherCoefficient=Number(MILITARY_UNIT_DAMAGE[other.aircraftType])||0;
             return otherCoefficient>ownCoefficient||(otherCoefficient===ownCoefficient&&otherCountry<country);
           });
         });
+        if(!m.impactDone&&now>=m.impactAt&&higherPriorityMission){
+          m.impactDone=true;m.status="superseded";m.actualDamage=0;changed=true;
+        }
         if(!m.impactDone&&now>=m.impactAt&&!higherPriorityMission){
           const enemy=loadProvinceCountry(m.targetCountry),p=enemy.provinces?.[m.targetProvince];
           if(p&&!enemy.isEliminated&&!(enemy.isColony&&enemy.colonyOf===country)){
