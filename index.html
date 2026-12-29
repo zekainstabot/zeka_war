@@ -1259,7 +1259,7 @@
         let after=loadProvinceCountry(attacker);
         const ground=after.groundBattles.find(x=>x.id==="persist-ground-"+now);
         const air=after.airMissions.find(x=>x.id==="persist-air-"+now);
-        const firstPass=!!ground&&ground.rounds===1&&!!air&&air.impactDone&&after.provinces[0].aircraft.fighter===0;
+        const firstPass=!!ground&&ground.rounds===1&&ground.status==="won"&&!!air&&air.impactDone&&after.provinces[0].aircraft.fighter===1;
         processGroundBattles(attacker,now);processAirMissions(attacker,now);
         after=loadProvinceCountry(attacker);
         const noDuplicate=after.groundBattles.find(x=>x.id==="persist-ground-"+now)?.rounds===1&&after.airMissions.find(x=>x.id==="persist-air-"+now)?.impactDone===true;
