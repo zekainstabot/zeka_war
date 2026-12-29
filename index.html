@@ -934,21 +934,20 @@
         enemyData.airMissions=[];
         enemyData.groundBattles=[];
         if(enemyData.isColony){
-          // Remove the eliminated colony from its former owner's registry.
+          // Transfer the existing colony relationship to the new conqueror; never delete the country.
           const formerOwner=enemyData.colonyOf;
           if(formerOwner&&formerOwner!==attackerCountry){
             const formerData=loadProvinceCountry(formerOwner);
             formerData.colonies=(formerData.colonies||[]).filter(n=>n!==battle.targetCountry);
             saveProvinceCountry(formerOwner,formerData);
           }
-          // A colony conquered by a third country is permanently removed as a country.
-          enemyData.isEliminated=true;enemyData.eliminatedBy=attackerCountry;
-          enemyData.isColony=false;enemyData.colonyOf=null;
-        }else{
-          enemyData.isColony=true;enemyData.colonyOf=attackerCountry;
         }
+        // Every fully conquered country remains in the world as a colony of its latest conqueror.
+        enemyData.isEliminated=false;enemyData.eliminatedBy=null;
+        enemyData.isColony=true;enemyData.colonyOf=attackerCountry;
+        if(!attackerData.colonies.includes(battle.targetCountry))attackerData.colonies.push(battle.targetCountry);
       }
-      battle.status="won";battle.finishedAt=now; battle.result=fullyCaptured?(enemyData.isEliminated?"مستعمره فتح شد و برای همیشه از فهرست کشورها حذف شد.":"کشور به مستعمره کامل تبدیل شد."):"استان فتح شد.";
+      battle.status="won";battle.finishedAt=now; battle.result=fullyCaptured?"کشور به مستعمره فاتح جدید منتقل شد و از بازی حذف نشد.":"استان فتح شد.";
       saveProvinceCountry(battle.targetCountry,enemyData);
     }
 
