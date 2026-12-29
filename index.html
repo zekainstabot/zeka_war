@@ -934,6 +934,13 @@
         enemyData.airMissions=[];
         enemyData.groundBattles=[];
         if(enemyData.isColony){
+          // Remove the eliminated colony from its former owner's registry.
+          const formerOwner=enemyData.colonyOf;
+          if(formerOwner&&formerOwner!==attackerCountry){
+            const formerData=loadProvinceCountry(formerOwner);
+            formerData.colonies=(formerData.colonies||[]).filter(n=>n!==battle.targetCountry);
+            saveProvinceCountry(formerOwner,formerData);
+          }
           // A colony conquered by a third country is permanently removed as a country.
           enemyData.isEliminated=true;enemyData.eliminatedBy=attackerCountry;
           enemyData.isColony=false;enemyData.colonyOf=null;
@@ -1108,7 +1115,7 @@
       check("نبرد هم‌زمان دو طرف",()=>{const a={tank:1},b={tank:1},ah={tank:[500]},bh={tank:[500]};applyArmyDamage(a,ah,50);applyArmyDamage(b,bh,50);return ah.tank[0]===450&&bh.tank[0]===450});
       check("اولویت مأموریت هوایی",()=>MILITARY_UNIT_DAMAGE.stealth>MILITARY_UNIT_DAMAGE.fighter);
       check("ظرفیت پادگان",()=>getBarracksCapacity(2)>getBarracksCapacity(1));
-      check("حفاظت متحد از حمله",()=>{const previous=localStorage.getItem(ALLIANCE_STORAGE_KEY),created=createTemporaryAlliance("ایران","آلمان",Date.now()),blocked=areCountriesAllied("ایران","آلمان",Date.now());if(previous===null)localStorage.removeItem(ALLIANCE_STORAGE_KEY);else localStorage.setItem(ALLIANCE_STORAGE_KEY,previous);return created&&blocked});
+      check("حفاظت متحد از حمله",()=>{const previous=localStorage.getItem(ALLIANCE_STORAGE_KEY),available=allListedCountries().filter(n=>!isCountryUnavailable(n)),a=available[0],b=available[1];if(!a||!b)return false;const created=createTemporaryAlliance(a,b,Date.now()),blocked=areCountriesAllied(a,b,Date.now())&&!getAttackableCountries(a).includes(b);if(previous===null)localStorage.removeItem(ALLIANCE_STORAGE_KEY);else localStorage.setItem(ALLIANCE_STORAGE_KEY,previous);return created&&blocked});
       check("کشف راداری هواپیمای رادارگریز",()=>getRadarDetectionChance({levels:{airport:3}},"stealth")>.1);
       check("رهگیری جت و رادارگریز با پدافند",()=>{const p={levels:{airport:2},military:{air_defense:1},militaryHealth:{air_defense:[350]}};const m={aircraftType:"stealth",count:1,survivors:1};return interceptAircraftWithDefense(p,m,()=>0).intercepted===1&&m.survivors===0});
       return results;
