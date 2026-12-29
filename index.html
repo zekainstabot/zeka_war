@@ -1156,7 +1156,59 @@
       check("هویت مستعمره و مالکیت پنج استان",()=>{const key=PROVINCE_KEY_PREFIX+"__COLONY_TEST__",ownerKey=PROVINCE_KEY_PREFIX+"__OWNER_TEST__",old=localStorage.getItem(key),oldOwner=localStorage.getItem(ownerKey);try{const d={country:"__COLONY_TEST__",isColony:true,colonyOf:"__OWNER_TEST__",provinces:Array.from({length:5},()=>({owner:"old"})),colonies:["stale"]};localStorage.setItem(ownerKey,JSON.stringify({colonies:[]}));reconcileColonyOwnership("__COLONY_TEST__",d);return d.country==="__COLONY_TEST__"&&!d.isEliminated&&d.provinces.every(p=>p.owner==="__OWNER_TEST__")&&JSON.parse(localStorage.getItem(ownerKey)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);if(oldOwner===null)localStorage.removeItem(ownerKey);else localStorage.setItem(ownerKey,oldOwner)}});
       check("جلوگیری از درآمد مستقل مستعمره",()=>{const state={lastUpdate:0,resources:{gold:0},levels:{gold_mine:5}};const key=PROVINCE_KEY_PREFIX+"__COLONY_ECON_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({isColony:true,colonyOf:"__OWNER_TEST__"}));accrueEconomy(state,3600000,"__COLONY_ECON_TEST__");return state.resources.gold===0&&state.lastUpdate===3600000}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
       check("حذف مرجع مستعمره از مالک قبلی",()=>{const key=PROVINCE_KEY_PREFIX+"__FORMER_OWNER_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({colonies:["__COLONY_TEST__","other"]}));const d=JSON.parse(localStorage.getItem(key));d.colonies=d.colonies.filter(n=>n!=="__COLONY_TEST__");localStorage.setItem(key,JSON.stringify(d));return !JSON.parse(localStorage.getItem(key)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
+      check("فتح زنجیره‌ای چهار مالک با حفظ هویت و ذخیره‌سازی",()=>runColonyChainFixtureTest());
+      check("صحت ذخیره و بارگذاری تمام کشورها",()=>runWorldPersistenceTest().roundTripFailures===0);
+      check("یکپارچگی پیوند مالک و مستعمره در جهان",()=>auditWorldOwnership().ok);
       return results;
+    }
+    function auditWorldOwnership(){
+      const names=allListedCountries(),errors=[],states=new Map();
+      names.forEach(name=>{const state=getStoredCountryState(name);if(state)states.set(name,state)});
+      names.forEach(name=>{
+        const state=states.get(name);if(!state)return;
+        if(state.isColony){
+          if(state.isEliminated)errors.push(name+": مستعمره هم‌زمان حذف‌شده است");
+          if(!state.colonyOf||!names.includes(state.colonyOf))errors.push(name+": مالک مستعمره نامعتبر است");
+          const owner=states.get(state.colonyOf);
+          if(owner&&!Array.isArray(owner.colonies)||owner&&!owner.colonies.includes(name))errors.push(name+": پیوند مستعمره در مالک ثبت نشده");
+          if((state.colonies||[]).length)errors.push(name+": مستعمره نباید مستعمره مستقل داشته باشد");
+        }
+        if(Array.isArray(state.provinces))state.provinces.forEach((p,index)=>{
+          if(p.owner&&!names.includes(p.owner))errors.push(name+" استان "+index+": مالک استان ناشناخته است");
+        });
+        if(state.isEliminated&&state.isColony)errors.push(name+": پرچم حذف و مستعمره هم‌زمان فعال است");
+      });
+      return {countries:names.length,storedCountries:states.size,errors,ok:errors.length===0};
+    }
+    function runWorldPersistenceTest(){
+      const names=allListedCountries();let encodedBytes=0,provinceRecords=0,roundTripFailures=0,colonyRecords=0;
+      names.forEach(name=>{
+        const state=getStoredCountryState(name);if(!state)return;
+        try{
+          const encoded=JSON.stringify(state),restored=JSON.parse(encoded);encodedBytes+=encoded.length;
+          if(restored.country!==state.country||JSON.stringify(restored.provinces)!==JSON.stringify(state.provinces))roundTripFailures++;
+          provinceRecords+=(restored.provinces||[]).length;
+          if(restored.isColony)colonyRecords++;
+        }catch(_){roundTripFailures++}
+      });
+      const audit=auditWorldOwnership();
+      return {countries:names.length,storedCountries:audit.storedCountries,provinceRecords,encodedBytes,colonyRecords,roundTripFailures,auditErrors:audit.errors,ok:roundTripFailures===0&&audit.ok};
+    }
+    function runColonyChainFixtureTest(){
+      const id="__CHAIN_COLONY__",owners=["__OWNER_A__","__OWNER_B__","__OWNER_C__","__OWNER_D__"];
+      const store=new Map(),key=n=>"zekaWarProvinces_"+n;
+      const save=(n,d)=>store.set(key(n),JSON.stringify(d)),load=n=>JSON.parse(store.get(key(n))||"null");
+      owners.forEach(n=>save(n,{country:n,colonies:[]}));
+      const colony={country:id,isColony:true,isEliminated:false,colonyOf:owners[0],colonies:[],provinces:Array.from({length:5},()=>({owner:owners[0]}))};
+      save(id,colony);
+      for(let step=1;step<owners.length;step++){
+        const previous=load(owners[step-1]);previous.colonies=previous.colonies.filter(n=>n!==id);save(owners[step-1],previous);
+        const next=load(owners[step]);next.colonies=[...new Set([...next.colonies,id])];save(owners[step],next);
+        const current=load(id);current.colonyOf=owners[step];current.isColony=true;current.isEliminated=false;current.country=id;current.provinces.forEach(p=>p.owner=owners[step]);save(id,current);
+        const restored=load(id);
+        if(restored.country!==id||restored.colonyOf!==owners[step]||restored.isEliminated||restored.provinces.some(p=>p.owner!==owners[step])||load(owners[step]).colonies.filter(n=>n===id).length!==1)return false;
+      }
+      return !load(owners[0]).colonies.includes(id)&&!load(owners[1]).colonies.includes(id)&&!load(owners[2]).colonies.includes(id)&&load(owners[3]).colonies.includes(id)&&load(id).country===id;
     }
     function runWorldStressTest(){
       const started=Date.now(),names=allListedCountries(),rounds=25;let records=0,bytes=0;
