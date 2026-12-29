@@ -457,9 +457,23 @@
     function isCountryUnavailable(name){
       const state=getStoredCountryState(name);return !!(state&&(state.isEliminated||state.isColony));
     }
+    const ALLIANCE_STORAGE_KEY="zekaWarTemporaryAlliances";
+    const ALLIANCE_DURATION_MS=24*60*60*1000;
+    function loadTemporaryAlliances(now=Date.now()){
+      let list=[];try{list=JSON.parse(localStorage.getItem(ALLIANCE_STORAGE_KEY)||"[]")}catch(_){list=[]}
+      return (Array.isArray(list)?list:[]).filter(a=>a&&Array.isArray(a.members)&&a.members.length>=2&&Number(a.expiresAt)>now);
+    }
+    function getActiveAlliance(country,now=Date.now()){return loadTemporaryAlliances(now).find(a=>a.members.includes(country))||null}
+    function areCountriesAllied(a,b,now=Date.now()){const pact=getActiveAlliance(a,now);return !!(pact&&pact.members.includes(b))}
+    function createTemporaryAlliance(a,b,now=Date.now()){
+      if(!a||!b||a===b||!allListedCountries().includes(a)||!allListedCountries().includes(b)||isCountryUnavailable(b))return false;
+      const list=loadTemporaryAlliances(now).filter(x=>!x.members.includes(a)&&!x.members.includes(b));
+      list.push({id:"alliance_"+now+"_"+a+"_"+b,members:[a,b],createdAt:now,expiresAt:now+ALLIANCE_DURATION_MS});
+      localStorage.setItem(ALLIANCE_STORAGE_KEY,JSON.stringify(list));return true;
+    }
     function getAttackableCountries(current){
       return allListedCountries().filter(name=>{
-        if(name===current)return false;
+        if(name===current||areCountriesAllied(current,name))return false;
         const state=getStoredCountryState(name);
         return !(state&&(state.isEliminated||(state.isColony&&state.colonyOf===current)));
       });
@@ -715,13 +729,10 @@
         if(!m.impactDone&&now>=m.impactAt&&!higherPriorityMission){
           const enemy=loadProvinceCountry(m.targetCountry),p=enemy.provinces?.[m.targetProvince];
           if(p&&!enemy.isEliminated&&!(enemy.isColony&&enemy.colonyOf===country)){
-            m.actualDamage=applyProvinceBuildingDamage(p,m.buildingId,m.count*(MILITARY_UNIT_DAMAGE[m.aircraftType]||0),m.impactAt);
-            if(m.aircraftType==="fighter"){
-              let oil=Math.max(0,Number(p.resources?.oil)||0),intercepts=0;const defenses=Math.max(0,Math.floor(Number(p.military?.air_defense)||0));
-              for(let i=0;i<defenses&&oil>0;i++)if(Math.random()<.15){oil--;intercepts++}
-              p.resources=p.resources||{};p.resources.oil=oil;
-              if(intercepts){m.survivors=Math.max(0,Number(m.survivors??m.count)-intercepts);m.aircraftLost=(m.aircraftLost||0)+intercepts}
-            }
+            const airDefense=interceptAircraftWithDefense(p,m);
+            m.interceptedByAirDefense=airDefense.intercepted;
+            m.radarDetectionChance=airDefense.probability;
+            m.actualDamage=applyProvinceBuildingDamage(p,m.buildingId,airDefense.remaining*(MILITARY_UNIT_DAMAGE[m.aircraftType]||0),m.impactAt);
             ["fighter","stealth"].forEach(type=>{if((Number(p.aircraft?.[type])||0)>0)damageAircraftGroup(p,type,MILITARY_UNIT_DAMAGE[m.aircraftType]||0,.15)});
             const airportCondition=p.buildingCondition?.airport;
             if(airportCondition?.destroyed){
@@ -755,7 +766,7 @@
       data.airMissions=data.airMissions.filter(m=>!m.returned);if(changed)saveProvinceCountry(country,data);return data;
     }
     function launchMissileMission(country,targetCountry,targetProvince,buildingId,missileId,now=Date.now()){
-      if(!ONE_SHOT_MISSILES.includes(missileId)||!PROVINCE_BUILDING_IDS.includes(buildingId)||!allListedCountries().includes(targetCountry)||targetCountry===country)return false;
+      if(!ONE_SHOT_MISSILES.includes(missileId)||!PROVINCE_BUILDING_IDS.includes(buildingId)||!allListedCountries().includes(targetCountry)||targetCountry===country||areCountriesAllied(country,targetCountry,now))return false;
       const enemy=loadProvinceCountry(targetCountry),target=enemy.provinces?.[Number(targetProvince)];
       if(!target||enemy.isEliminated||(enemy.isColony&&enemy.colonyOf===country)||target.owner===country||!(Number(target.levels?.[buildingId])>0))return false;
       const hp=Number(target.buildingCondition?.[buildingId]?.hp??getBuildingMaxHp(buildingId,target.levels[buildingId]));
@@ -764,12 +775,30 @@
       data.missileMissions.push({id:"missile_"+now+"_"+missileId+"_"+data.missileMissions.length,missileId,targetCountry,targetProvince:Number(targetProvince),buildingId,launchAt:now,impactAt:now+MISSILE_TRAVEL_MS,impactDone:false,status:"in_flight"});
       saveProvinceCountry(country,data);return true;
     }
+    function getRadarDetectionChance(province,aircraftType="fighter"){
+      const radarLevel=Math.max(0,Math.min(5,Number(province.levels?.airport)||0));
+      return Math.min(.65,(aircraftType==="stealth"?.10:.18)+radarLevel*.05);
+    }
+    function interceptAircraftWithDefense(province,mission,randomFn=Math.random){
+      province.military=province.military||{};province.militaryHealth=province.militaryHealth||{};
+      const count=Math.max(0,Math.floor(Number(mission.survivors??mission.count)||0)),probability=getRadarDetectionChance(province,mission.aircraftType);
+      let intercepted=0;
+      for(let i=0;i<count&&Number(province.military.air_defense)>0;i++)if(randomFn()<probability){
+        province.military.air_defense--;
+        const hp=Array.isArray(province.militaryHealth.air_defense)?province.militaryHealth.air_defense.slice():[];
+        if(hp.length)hp.shift();province.militaryHealth.air_defense=hp;intercepted++;
+      }
+      mission.survivors=Math.max(0,count-intercepted);mission.aircraftLost=(Number(mission.aircraftLost)||0)+intercepted;
+      return {intercepted,remaining:mission.survivors,probability};
+    }
     function resolveMissileDefense(province,now=Date.now(),randomFn=Math.random){
       province.military=province.military||{};province.militaryHealth=province.militaryHealth||{};
+      const radarBonus=Math.max(0,Math.min(5,Number(province.levels?.airport)||0))*.03;
+      const interceptChance=Math.min(.5,.35+radarBonus);
       let batteries=Math.max(0,Math.min(3,Math.floor(Number(province.military.air_defense)||0)));
       const initial=batteries;
       for(let i=0;i<initial;i++){
-        if(randomFn()<0.35){
+        if(randomFn()<interceptChance){
           batteries--;province.military.air_defense=batteries;
           const health=Array.isArray(province.militaryHealth.air_defense)?province.militaryHealth.air_defense.slice():[];
           if(health.length)health.shift();
@@ -990,7 +1019,7 @@
        const refreshMissileInventory=()=>{const inv=getMilitaryInventory(country),id=missileType.value;document.getElementById("missileInventoryStatus").textContent="موجودی "+(id==="normal_missile"?"موشک عادی":id==="atomic_missile"?"موشک اتمی":"موشک هیدروژنی")+": "+(Number(inv[id])||0)};
        missileCountry.onchange=refreshMissileTargets;missileType.onchange=refreshMissileInventory;refreshMissileTargets();refreshMissileInventory();
        document.getElementById("launchMissile").onclick=()=>{const id=missileType.value,target=missileCountry.value,province=Number(missileProvince.value),building=document.getElementById("missileTargetBuilding").value,inv=getMilitaryInventory(country);if(!(Number(inv[id])>0)){missileMessage.textContent="از این نوع موشک در انبار موجود نیست.";return}if(!launchMissileMission(country,target,province,building,id)){missileMessage.textContent="هدف نامعتبر است یا ساختمان تخریب کامل شده است؛ موشک مصرف نشد.";return}refreshMissileInventory();missileMessage.textContent="موشک شلیک شد؛ زمان رسیدن به هدف ۲ دقیقه است. پدافند استان هدف می‌تواند آن را رهگیری کند."};
-       document.getElementById("launchAir").onclick=()=>{const missionData=loadProvinceCountry(country),baseIndex=Number(document.getElementById("airAttackBase").value),type=document.getElementById("airAttackType").value,count=Math.max(1,Math.floor(Number(document.getElementById("airAttackCount").value)||1)),enemy=airTargetCountry.value,targetIndex=Number(airTargetProvince.value),buildingId=document.getElementById("airTargetBuilding").value,base=missionData.provinces[baseIndex],enemyData=loadProvinceCountry(enemy),targetProvince=enemyData.provinces[targetIndex],now=Date.now(),active=missionData.airMissions.filter(m=>m.baseProvince===baseIndex&&m.aircraftType===type&&!m.returned).reduce((n,m)=>n+m.count,0),available=Math.max(0,(Number(base.aircraft?.[type])||0)-active),cooldown=Number(localStorage.getItem(airCooldownKey(country,type))||0),grounded=Number(localStorage.getItem("zekaWarAircraftGrounded_"+country+"_"+type)||0);if(!base.levels.airport){airMessage.textContent="پایگاه انتخاب‌شده فرودگاه ندارد.";return}if(enemy===country||(enemyData.isColony&&enemyData.colonyOf===country)||enemyData.isEliminated||!targetProvince||targetProvince.owner===country){airMessage.textContent="حمله به کشور خودی، مستعمره خودی یا استان تحت کنترل خودت مجاز نیست.";return}if(count>available){airMessage.textContent="تعداد هواپیمای آماده در این پایگاه کافی نیست؛ آماده: "+available+".";return}if(now<grounded){airMessage.textContent="هواپیماها تا پایان زمین‌گیری ۲۴ ساعته قابل پرواز نیستند.";return}if(now<cooldown){airMessage.textContent="این نوع هواپیما هنوز در کول‌دان است؛ پایان: "+new Date(cooldown).toLocaleTimeString("fa-IR");return}const level=Number(targetProvince.levels?.[buildingId])||0;if(level<1){airMessage.textContent="ساختمان هدف ساخته نشده است.";return}missionData.airMissions.push({id:now+"_"+type,baseProvince:baseIndex,aircraftType:type,count,targetCountry:enemy,targetProvince:targetIndex,buildingId,launchAt:now,impactAt:now+AIR_IMPACT_MS,returnAt:now+AIR_MISSION_MS,impactDone:false,returned:false,survivors:count,aircraftLost:0});localStorage.setItem(airCooldownKey(country,type),String(now+AIR_COOLDOWN_MS));saveProvinceCountry(country,missionData);airMessage.textContent="مأموریت ثبت شد؛ رسیدن به هدف ۵ دقیقه و رفت‌وبرگشت ۱۰ دقیقه است."};
+       document.getElementById("launchAir").onclick=()=>{const missionData=loadProvinceCountry(country),baseIndex=Number(document.getElementById("airAttackBase").value),type=document.getElementById("airAttackType").value,count=Math.max(1,Math.floor(Number(document.getElementById("airAttackCount").value)||1)),enemy=airTargetCountry.value,targetIndex=Number(airTargetProvince.value),buildingId=document.getElementById("airTargetBuilding").value,base=missionData.provinces[baseIndex],enemyData=loadProvinceCountry(enemy),targetProvince=enemyData.provinces[targetIndex],now=Date.now(),active=missionData.airMissions.filter(m=>m.baseProvince===baseIndex&&m.aircraftType===type&&!m.returned).reduce((n,m)=>n+m.count,0),available=Math.max(0,(Number(base.aircraft?.[type])||0)-active),cooldown=Number(localStorage.getItem(airCooldownKey(country,type))||0),grounded=Number(localStorage.getItem("zekaWarAircraftGrounded_"+country+"_"+type)||0);if(!base.levels.airport){airMessage.textContent="پایگاه انتخاب‌شده فرودگاه ندارد.";return}if(enemy===country||areCountriesAllied(country,enemy,now)||(enemyData.isColony&&enemyData.colonyOf===country)||enemyData.isEliminated||!targetProvince||targetProvince.owner===country){airMessage.textContent="حمله به کشور خودی، مستعمره خودی یا استان تحت کنترل خودت مجاز نیست.";return}if(count>available){airMessage.textContent="تعداد هواپیمای آماده در این پایگاه کافی نیست؛ آماده: "+available+".";return}if(now<grounded){airMessage.textContent="هواپیماها تا پایان زمین‌گیری ۲۴ ساعته قابل پرواز نیستند.";return}if(now<cooldown){airMessage.textContent="این نوع هواپیما هنوز در کول‌دان است؛ پایان: "+new Date(cooldown).toLocaleTimeString("fa-IR");return}const level=Number(targetProvince.levels?.[buildingId])||0;if(level<1){airMessage.textContent="ساختمان هدف ساخته نشده است.";return}missionData.airMissions.push({id:now+"_"+type,baseProvince:baseIndex,aircraftType:type,count,targetCountry:enemy,targetProvince:targetIndex,buildingId,launchAt:now,impactAt:now+AIR_IMPACT_MS,returnAt:now+AIR_MISSION_MS,impactDone:false,returned:false,survivors:count,aircraftLost:0});localStorage.setItem(airCooldownKey(country,type),String(now+AIR_COOLDOWN_MS));saveProvinceCountry(country,missionData);airMessage.textContent="مأموریت ثبت شد؛ رسیدن به هدف ۵ دقیقه و رفت‌وبرگشت ۱۰ دقیقه است."};
       refreshAirBase();processAirMissions(country);processGroundBattles(country);
       const target=document.getElementById("conquestCountry"),targetProvince=document.getElementById("conquestProvince");
       target.onchange=()=>{targetProvince.innerHTML=getProvinceNames(target.value).map((x,i)=>'<option value="'+i+'">'+x+'</option>').join("")};
@@ -1000,7 +1029,7 @@
         const units={soldier:Math.max(0,Math.floor(Number(document.getElementById("attackSoldier").value)||0)),tank:Math.max(0,Math.floor(Number(document.getElementById("attackTank").value)||0)),helicopter:Math.max(0,Math.floor(Number(document.getElementById("attackHelicopter").value)||0)),truck:Math.max(0,Math.floor(Number(document.getElementById("attackTruck").value)||0))};
         const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source),targetActive=own.groundBattles.some(b=>b.status==="active"&&b.targetCountry===enemy&&b.targetProvince===index);
         const msg=document.getElementById("conquestMessage");
-        if(enemy===country||enemyData.isEliminated||(enemyData.isColony&&enemyData.colonyOf===country)||!defender){msg.textContent="کشور یا استان هدف نامعتبر است یا برای همیشه حذف شده است.";return}
+        if(enemy===country||areCountriesAllied(country,enemy,now)||enemyData.isEliminated||(enemyData.isColony&&enemyData.colonyOf===country)||!defender){msg.textContent="کشور یا استان هدف نامعتبر است یا برای همیشه حذف شده است.";return}
         if(!total||(!units.soldier&&!units.tank&&!units.helicopter)){msg.textContent="حداقل یک نیروی رزمی انتخاب کن؛ کامیون به‌تنهایی نمی‌جنگد.";return}
         if(units.soldier>units.truck*SOLDIERS_PER_TRUCK){msg.textContent="برای این تعداد سرباز کامیون کافی نیست؛ هر کامیون ۲۵ سرباز حمل می‌کند.";return}
         if(active){msg.textContent="از این استان یک لشکر دیگر در حال عملیات است.";return}
@@ -1031,8 +1060,10 @@
       const incoming=allListedCountries().reduce((count,attacker)=>count+(getStoredCountryState(attacker)?.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===country).length,0);
       const defenses=data.provinces.reduce((n,p)=>n+(Number(p.military?.air_defense)||0),0);
       const activeAir=data.airMissions.filter(m=>!m.returned).length,activeGround=data.groundBattles.filter(m=>m.status==="active").length;
+      const alliance=getActiveAlliance(country),colonyCount=data.colonies?.length||0;
+      const allyOptions=getAttackableCountries(country).map(n=>'<option value="'+n+'">'+n+'</option>').join("");
       const unitCosts=Object.entries({soldier:"سرباز",truck:"کامیون",tank:"تانک",helicopter:"هلیکوپتر",drone:"پهپاد",fighter:"جت جنگنده",stealth:"رادارگریز",air_defense:"پدافند",artillery:"توپخانه",normal_missile:"موشک عادی",atomic_missile:"موشک اتمی",hydrogen_missile:"موشک هیدروژنی"}).map(([id,label])=>{const cost=getFactoryProductionCosts(id);return '<div class="capacity-note">'+label+': '+Object.entries(cost).map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+': '+amount).join(' • ')+'</div>'}).join("");
-      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+'</div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<div class="capacity-note"><strong>هزینه تولید تجهیزات نظامی</strong></div>'+unitCosts+'<button class="confirm" id="runIntegrityTests" type="button">اجرای تست‌های سلامت و نبرد</button><div class="capacity-note" id="integrityTestStatus" role="status">تست‌ها بدون تغییر در ذخیره بازی اجرا می‌شوند.</div></section>';
+      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+' • مستعمرات: '+colonyCount+'</div><div class="capacity-note">هشدار راداری: سطح فرودگاه هر استان، شانس کشف و رهگیری هواپیماها را افزایش می‌دهد.</div><div class="capacity-note"><strong>اتحاد موقت ۲۴ ساعته</strong></div><div class="capacity-note">'+(alliance?'متحد فعلی: '+alliance.members.filter(n=>n!==country).join("، ")+' • پایان: '+new Date(alliance.expiresAt).toLocaleString("fa-IR"):'اتحاد فعالی وجود ندارد.')+'</div><select id="allianceTarget"><option value="">انتخاب کشور برای اتحاد</option>'+allyOptions+'</select> <button class="confirm" id="createAlliance" type="button">ایجاد اتحاد</button><div id="allianceMessage" class="capacity-note" role="status"></div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<div class="capacity-note"><strong>هزینه تولید تجهیزات نظامی</strong></div>'+unitCosts+'<button class="confirm" id="runIntegrityTests" type="button">اجرای تست‌های سلامت و نبرد</button> <button class="confirm" id="runWorldStress" type="button">تست فشار جهان</button><div class="capacity-note" id="integrityTestStatus" role="status">تست‌ها بدون تغییر در ذخیره بازی اجرا می‌شوند.</div></section>';
     }
     function runGameIntegrityTests(){
       const results=[];
@@ -1044,7 +1075,17 @@
       check("نبرد هم‌زمان دو طرف",()=>{const a={tank:1},b={tank:1},ah={tank:[500]},bh={tank:[500]};applyArmyDamage(a,ah,50);applyArmyDamage(b,bh,50);return ah.tank[0]===450&&bh.tank[0]===450});
       check("اولویت مأموریت هوایی",()=>MILITARY_UNIT_DAMAGE.stealth>MILITARY_UNIT_DAMAGE.fighter);
       check("ظرفیت پادگان",()=>getBarracksCapacity(2)>getBarracksCapacity(1));
+      check("حفاظت متحد از حمله",()=>areCountriesAllied("ایران","آلمان",Date.now()));
+      check("کشف راداری هواپیمای رادارگریز",()=>getRadarDetectionChance({levels:{airport:3}},"stealth")>.1);
       return results;
+    }
+    function runWorldStressTest(){
+      const started=Date.now(),names=allListedCountries(),rounds=25;let records=0,bytes=0;
+      for(let r=0;r<rounds;r++)for(let i=0;i<names.length;i++){
+        const provinces=Array.from({length:5},(_,p)=>({country:names[i],province:p,levels:{airport:1,barracks:1},military:{air_defense:p%2},missions:[]}));
+        const encoded=JSON.stringify({country:names[i],provinces,round:r});bytes+=encoded.length;records+=JSON.parse(encoded).provinces.length;
+      }
+      return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started};
     }
     function showCountryPanel(name){
       const buildings=[
@@ -1090,6 +1131,16 @@
       document.getElementById("runIntegrityTests").onclick=()=>{
         const results=runGameIntegrityTests(),failed=results.filter(x=>!x.ok);
         document.getElementById("integrityTestStatus").textContent=results.filter(x=>x.ok).length+"/"+results.length+" تست موفق"+(failed.length?" • ناموفق: "+failed.map(x=>x.name).join("، "):" • همه تست‌ها موفق");
+      };
+      document.getElementById("createAlliance").onclick=()=>{
+        const target=document.getElementById("allianceTarget").value,msg=document.getElementById("allianceMessage");
+        if(!target){msg.textContent="ابتدا کشور متحد را انتخاب کن.";return}
+        if(createTemporaryAlliance(name,target)){msg.textContent="اتحاد موقت ۲۴ ساعته با "+target+" برقرار شد؛ حمله به یکدیگر مسدود است.";showCountryPanel(name)}
+        else msg.textContent="ایجاد اتحاد ممکن نشد.";
+      };
+      document.getElementById("runWorldStress").onclick=()=>{
+        const result=runWorldStressTest();
+        document.getElementById("integrityTestStatus").textContent="تست فشار: "+result.countries+" کشور • "+result.rounds+" دور • "+result.provinceRecords+" رکورد استان • "+result.bytes.toLocaleString("fa-IR")+" بایت • "+result.elapsedMs+" میلی‌ثانیه.";
       };
       wireProvinceManagement(name);
       wireFactoryProduction(name);
