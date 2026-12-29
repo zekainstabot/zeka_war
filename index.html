@@ -491,7 +491,7 @@
       const ordered=ai.strategy==="defense"?["military_factory","barracks","airport","power","food","housing","iron","gold_mine","bank","parts","oil"]:ai.strategy==="development"?["gold_mine","bank","food","power","housing","iron","parts","oil","barracks","military_factory","airport"]:AI_BUILDING_PRIORITIES.map(item=>item.id);
       let action=null;
       // Defensive AI reinforces provinces currently targeted by incoming missiles.
-      const threatened=(provinceData.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===countryName&&Number(m.impactAt)>now);
+      const threatened=allListedCountries().filter(attacker=>attacker!==countryName).flatMap(attacker=>(getStoredCountryState(attacker)?.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===countryName&&Number(m.impactAt)>now).map(m=>({...m,attackerCountry:attacker})));
       if(threatened.length){
         const inventory=getMilitaryInventory(countryName);
         for(const mission of threatened){
