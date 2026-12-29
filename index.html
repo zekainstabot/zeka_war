@@ -554,6 +554,34 @@
           const missile=choices.find(id=>({normal_missile:1,atomic_missile:3,hydrogen_missile:4})[id]<=factoryLevel&&Object.entries(getFactoryProductionCosts(id)).every(([r,n])=>(Number(economy.resources[r])||0)>=n));
           if(missile){const space={normal_missile:1,atomic_missile:3,hydrogen_missile:5}[missile],used=provinceMilitaryUsed(inventory),capacity=getBarracksCapacity(Number(economy.levels.barracks)||1);if(used+space<=capacity){queue.military_factory={unitId:missile,unitSpace:space,remaining:1,completed:0,unitMs:space*60000,progressMs:0,lastTickAt:now,nextAt:now+space*60000,prepaid:false};saveFactoryQueue(countryName,queue);action={type:"produce_missile",target:missile,label:"تولید "+missile,status:"started"}}}
         }
+        if(!action){
+          for(let pi=0;pi<provinceData.provinces.length&&!action;pi++){
+            const base=provinceData.provinces[pi];if(!(Number(base.levels?.airport)>0)||base.buildingCondition?.airport?.destroyed)continue;
+            for(const type of ["stealth","fighter"]){
+              const cap=getAirportCapacity(base.levels.airport)[type]||0,grounded=Number(localStorage.getItem("zekaWarAircraftGrounded_"+countryName+"_"+type)||0);
+              if(grounded>now)continue;
+              const active=(provinceData.airMissions||[]).filter(m=>m.baseProvince===pi&&m.aircraftType===type&&!m.returned).reduce((n,m)=>n+m.count,0);
+              if((Number(base.aircraft?.[type])||0)-active>0){
+                const targetName=getAttackableCountries(countryName).find(n=>loadProvinceCountry(n).provinces.some(p=>Number(p.levels?.airport)>0&&!p.buildingCondition?.airport?.destroyed));
+                if(!targetName)continue;
+                const targetData=loadProvinceCountry(targetName),targetIndex=targetData.provinces.findIndex(p=>Number(p.levels?.airport)>0&&!p.buildingCondition?.airport?.destroyed);
+                const cooldown=Number(localStorage.getItem(airCooldownKey(countryName,type))||0);
+                if(now<cooldown)continue;
+                const target=targetData.provinces[targetIndex],buildingId="airport";
+                provinceData.airMissions=Array.isArray(provinceData.airMissions)?provinceData.airMissions:[];
+                provinceData.airMissions.push({id:"ai_air_"+countryName+"_"+now,baseProvince:pi,aircraftType:type,count:1,targetCountry:targetName,targetProvince:targetIndex,buildingId,launchAt:now,impactAt:now+AIR_IMPACT_MS,returnAt:now+AIR_MISSION_MS,impactDone:false,returned:false,survivors:1,aircraftLost:0});
+                localStorage.setItem(airCooldownKey(countryName,type),String(now+AIR_COOLDOWN_MS));
+                action={type:"air_strike",target:targetName,label:"اعزام "+AIRCRAFT_NAMES[type]+" برای حمله به فرودگاه "+target.name,status:"launched"};break;
+              }
+              if((Number(base.aircraft?.[type])||0)<cap&&(Number(inventory[type])||0)>0){
+                base.aircraft=base.aircraft||{fighter:0,stealth:0};base.aircraftHealth=base.aircraftHealth||{};
+                base.aircraft[type]=(Number(base.aircraft[type])||0)+1;base.aircraftHealth[type]=[...(base.aircraftHealth[type]||[]),MILITARY_UNIT_HP[type]||550];
+                inventory[type]--;localStorage.setItem(MILITARY_STORAGE_PREFIX+countryName,JSON.stringify(inventory));
+                action={type:"deploy_aircraft",target:pi,label:"استقرار "+AIRCRAFT_NAMES[type]+" در فرودگاه "+base.name,status:"completed"};break;
+              }
+            }
+          }
+        }
         const ready=["hydrogen_missile","atomic_missile","normal_missile"].find(id=>(Number(inventory[id])||0)>0);
         if(ready){
           let targetChoice=null;
@@ -561,7 +589,7 @@
           if(targetChoice&&launchMissileMission(countryName,targetChoice.country,targetChoice.province,targetChoice.building,ready,now))action={type:"missile_strike",target:ready,label:"شلیک موشک به "+targetChoice.country,status:"launched"};
         }
       }
-      saveEconomyState(countryName,economy);if(action?.type==="upgrade")saveProvinceCountry(countryName,provinceData);
+      saveEconomyState(countryName,economy);if(["upgrade","air_strike","deploy_aircraft"].includes(action?.type))saveProvinceCountry(countryName,provinceData);
       ai.turns=(Number(ai.turns)||0)+1;ai.lastTurn=now;ai.lastDecision=action?.label||"تأمین منابع و انتظار برای تکمیل تولید";
       ai.pendingAction=action||{type:"wait",target:null,label:ai.lastDecision,status:"waiting_for_resources"};return state;
     }
@@ -1075,7 +1103,7 @@
       check("نبرد هم‌زمان دو طرف",()=>{const a={tank:1},b={tank:1},ah={tank:[500]},bh={tank:[500]};applyArmyDamage(a,ah,50);applyArmyDamage(b,bh,50);return ah.tank[0]===450&&bh.tank[0]===450});
       check("اولویت مأموریت هوایی",()=>MILITARY_UNIT_DAMAGE.stealth>MILITARY_UNIT_DAMAGE.fighter);
       check("ظرفیت پادگان",()=>getBarracksCapacity(2)>getBarracksCapacity(1));
-      check("حفاظت متحد از حمله",()=>areCountriesAllied("ایران","آلمان",Date.now()));
+      check("حفاظت متحد از حمله",()=>{const previous=localStorage.getItem(ALLIANCE_STORAGE_KEY),created=createTemporaryAlliance("ایران","آلمان",Date.now()),blocked=areCountriesAllied("ایران","آلمان",Date.now());if(previous===null)localStorage.removeItem(ALLIANCE_STORAGE_KEY);else localStorage.setItem(ALLIANCE_STORAGE_KEY,previous);return created&&blocked});
       check("کشف راداری هواپیمای رادارگریز",()=>getRadarDetectionChance({levels:{airport:3}},"stealth")>.1);
       return results;
     }
