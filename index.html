@@ -1159,6 +1159,7 @@
       check("فتح زنجیره‌ای چهار مالک با حفظ هویت و ذخیره‌سازی",()=>runColonyChainFixtureTest());
       check("صحت ذخیره و بارگذاری تمام کشورها",()=>runWorldPersistenceTest().roundTripFailures===0);
       check("یکپارچگی پیوند مالک و مستعمره در جهان",()=>auditWorldOwnership().ok);
+      check("سلامت داده‌های اقتصادی همه کشورها",()=>auditWorldEconomies().ok);
       return results;
     }
     function auditWorldOwnership(){
@@ -1179,6 +1180,20 @@
         if(state.isEliminated&&state.isColony)errors.push(name+": پرچم حذف و مستعمره هم‌زمان فعال است");
       });
       return {countries:names.length,storedCountries:states.size,errors,ok:errors.length===0};
+    }
+    function auditWorldEconomies(){
+      const names=allListedCountries(),errors=[];let storedEconomies=0,colonies=0,ownedProvinceCount=0;
+      names.forEach(name=>{
+        let economy=null;try{economy=JSON.parse(localStorage.getItem(ECONOMY_KEY_PREFIX+name)||"null")}catch(_){errors.push(name+": ذخیره اقتصاد خراب است")}
+        if(economy){
+          storedEconomies++;
+          Object.entries(economy.resources||{}).forEach(([resource,value])=>{if(!Number.isFinite(Number(value)))errors.push(name+": مقدار نامعتبر "+resource)});
+          if(economy.lastUpdate!==undefined&&!Number.isFinite(Number(economy.lastUpdate)))errors.push(name+": زمان اقتصاد نامعتبر است");
+        }
+        const state=getStoredCountryState(name);if(state?.isColony)colonies++;
+        if(Array.isArray(state?.provinces))ownedProvinceCount+=state.provinces.filter(p=>p.owner===name||(!p.owner&&!state.isColony&&!state.isEliminated)).length;
+      });
+      return {countries:names.length,storedEconomies,colonies,ownedProvinceCount,errors,ok:errors.length===0};
     }
     function runWorldPersistenceTest(){
       const names=allListedCountries();let encodedBytes=0,provinceRecords=0,roundTripFailures=0,colonyRecords=0;
@@ -1216,7 +1231,8 @@
         const provinces=Array.from({length:5},(_,p)=>({country:names[i],province:p,levels:{airport:1,barracks:1},military:{air_defense:p%2},missions:[]}));
         const encoded=JSON.stringify({country:names[i],provinces,round:r});bytes+=encoded.length;records+=JSON.parse(encoded).provinces.length;
       }
-      return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started};
+      const persistence=runWorldPersistenceTest(),ownership=auditWorldOwnership(),economy=auditWorldEconomies();
+      return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started,persistence,ownership,economy,ok:persistence.ok&&ownership.ok&&economy.ok};
     }
     function showCountryPanel(name){
       const buildings=[
