@@ -1028,7 +1028,7 @@
     function renderWarAuditPanel(country){
       const economy=getEconomyState(country),data=loadProvinceCountry(country);
       const rates=Object.entries(ECONOMY_BUILDINGS).filter(([id,b])=>b.resource&&Number(economy.levels[id])>0).map(([id,b])=>'<div class="capacity-note">'+b.name+': '+effectiveBuildingProductionPerHour(country,id).toLocaleString("fa-IR",{maximumFractionDigits:2})+' '+ECONOMY_RESOURCE_NAMES[b.resource]+' در ساعت</div>').join("");
-      const incoming=(data.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===country).length;
+      const incoming=allListedCountries().reduce((count,attacker)=>count+(getStoredCountryState(attacker)?.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone&&m.targetCountry===country).length,0);
       const defenses=data.provinces.reduce((n,p)=>n+(Number(p.military?.air_defense)||0),0);
       const activeAir=data.airMissions.filter(m=>!m.returned).length,activeGround=data.groundBattles.filter(m=>m.status==="active").length;
       const unitCosts=Object.entries({soldier:"سرباز",truck:"کامیون",tank:"تانک",helicopter:"هلیکوپتر",drone:"پهپاد",fighter:"جت جنگنده",stealth:"رادارگریز",air_defense:"پدافند",artillery:"توپخانه",normal_missile:"موشک عادی",atomic_missile:"موشک اتمی",hydrogen_missile:"موشک هیدروژنی"}).map(([id,label])=>{const cost=getFactoryProductionCosts(id);return '<div class="capacity-note">'+label+': '+Object.entries(cost).map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+': '+amount).join(' • ')+'</div>'}).join("");
