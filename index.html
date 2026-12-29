@@ -696,8 +696,8 @@
       data.country=country;
       if(data.isColony&&data.colonyOf&&allListedCountries().includes(data.colonyOf)){
         data.isEliminated=false;data.eliminatedBy=null;
-        data.colonies=[];
-        data.provinces.forEach(p=>{p.owner=data.colonyOf;p.capturedFrom=p.capturedFrom||country});
+        // Do not overwrite province owners here: a third country may have captured only part
+        // of this colony. Province ownership changes only through the battle-capture resolver.
         let ownerData=getStoredCountryState(data.colonyOf);
         if(ownerData){
           ownerData.colonies=Array.isArray(ownerData.colonies)?ownerData.colonies:[];
