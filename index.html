@@ -1253,20 +1253,23 @@
         const now=Date.now()+100000;
         a.provinces[0].aircraft.fighter=1;a.provinces[0].aircraftHealth.fighter=[MILITARY_UNIT_HP.fighter];
         a.groundBattles.push({id:"persist-ground-"+now,status:"active",sourceProvince:0,targetCountry:defender,targetProvince:0,units:{tank:1},health:{tank:[MILITARY_UNIT_HP.tank]},rounds:0,startedAt:now-GROUND_ROUND_MS,nextRoundAt:now});
+        a.groundBattles.push({id:"persist-orphan-"+now,status:"active",sourceProvince:2,targetCountry:defender,targetProvince:99,units:{soldier:1},health:{soldier:[75]},rounds:0,startedAt:now,nextRoundAt:now});
         a.airMissions.push({id:"persist-air-"+now,baseProvince:0,aircraftType:"fighter",count:1,targetCountry:defender,targetProvince:1,buildingId:"housing",launchAt:now-AIR_IMPACT_MS,impactAt:now,returnAt:now+1000,impactDone:false,returned:false,survivors:1,aircraftLost:0});
         saveProvinceCountry(attacker,a);saveProvinceCountry(defender,d);
         processGroundBattles(attacker,now);processAirMissions(attacker,now);
         let after=loadProvinceCountry(attacker);
         const ground=after.groundBattles.find(x=>x.id==="persist-ground-"+now);
         const air=after.airMissions.find(x=>x.id==="persist-air-"+now);
-        const firstPass=!!ground&&ground.rounds===1&&ground.status==="won"&&!!air&&air.impactDone&&after.provinces[0].aircraft.fighter===1;
+        const orphan=after.groundBattles.find(x=>x.id==="persist-orphan-"+now);
+        const orphanRecovered=!!orphan&&orphan.status==="failed"&&orphan.finishedAt===now&&after.provinces[2].military.soldier===1&&after.provinces[2].militaryHealth.soldier[0]===75;
+        const firstPass=!!ground&&ground.rounds===1&&ground.status==="won"&&!!air&&air.impactDone&&after.provinces[0].aircraft.fighter===1&&orphanRecovered;
         processGroundBattles(attacker,now);processAirMissions(attacker,now);
         after=loadProvinceCountry(attacker);
         const noDuplicate=after.groundBattles.find(x=>x.id==="persist-ground-"+now)?.rounds===1&&after.airMissions.find(x=>x.id==="persist-air-"+now)?.impactDone===true;
         processAirMissions(attacker,now+1000);
         after=loadProvinceCountry(attacker);
         const returned=!after.airMissions.some(x=>x.id==="persist-air-"+now)&&after.provinces[0].aircraft.fighter===1;
-        return {ok:firstPass&&noDuplicate&&returned,firstPass,noDuplicate,returned};
+        return {ok:firstPass&&noDuplicate&&returned,firstPass,orphanRecovered,noDuplicate,returned};
       }finally{keys.forEach((k,i)=>{if(old[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,old[i])});}
     }
     function runWorldStressTest(){
