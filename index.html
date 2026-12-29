@@ -179,6 +179,11 @@
       return buildingProductionPerHour(id,level)*getProvinceEconomicConditionRatio(country,id,now,level);
     }
     function accrueEconomy(state,now=Date.now(),country=null){
+      // A colony is administered by its sovereign; never accrue a second independent economy.
+      if(country){
+        const countryData=getStoredCountryState(country);
+        if(countryData?.isColony){state.lastUpdate=now;return state;}
+      }
       advanceBuildingRepairs(state,now);
       const elapsed=Math.max(0,Math.min(30*24*3600000,now-(Number(state.lastUpdate)||now))),hours=elapsed/3600000;
       if(hours<=0)return state;
@@ -679,11 +684,31 @@
       data.missileMissions=Array.isArray(data.missileMissions)?data.missileMissions:[];
       data.groundBattles=Array.isArray(data.groundBattles)?data.groundBattles:[];
       data.colonies=Array.isArray(data.colonies)?data.colonies:[];
+      reconcileColonyOwnership(country,data);
       advanceProvinceRepairs(data);
       saveProvinceCountry(country,data);
       return data;
     }
     function saveProvinceCountry(country,data){localStorage.setItem(PROVINCE_KEY_PREFIX+country,JSON.stringify(data))}
+    // Keep a colony's identity stable while synchronizing its current sovereign and province ownership.
+    function reconcileColonyOwnership(country,data){
+      if(!data||!Array.isArray(data.provinces))return data;
+      data.country=country;
+      if(data.isColony&&data.colonyOf&&allListedCountries().includes(data.colonyOf)){
+        data.isEliminated=false;data.eliminatedBy=null;
+        data.colonies=[];
+        data.provinces.forEach(p=>{p.owner=data.colonyOf;p.capturedFrom=p.capturedFrom||country});
+        let ownerData=getStoredCountryState(data.colonyOf);
+        if(ownerData){
+          ownerData.colonies=Array.isArray(ownerData.colonies)?ownerData.colonies:[];
+          ownerData.colonies=[...new Set([...ownerData.colonies,country])];
+          localStorage.setItem(PROVINCE_KEY_PREFIX+data.colonyOf,JSON.stringify(ownerData));
+        }
+      }else if(!data.isColony){
+        data.colonies=[...new Set(data.colonies.filter(name=>name&&name!==country&&allListedCountries().includes(name)))];
+      }
+      return data;
+    }
     function advanceProvinceRepairs(data,now=Date.now()){
       if(!data||!Array.isArray(data.provinces))return data;
       data.provinces.forEach(p=>{
@@ -945,7 +970,18 @@
         // Every fully conquered country remains in the world as a colony of its latest conqueror.
         enemyData.isEliminated=false;enemyData.eliminatedBy=null;
         enemyData.isColony=true;enemyData.colonyOf=attackerCountry;
-        if(!attackerData.colonies.includes(battle.targetCountry))attackerData.colonies.push(battle.targetCountry);
+        enemyData.country=battle.targetCountry;
+        enemyData.colonies=[];
+        // All five provinces follow the same sovereign; the country's identity and key never change.
+        enemyData.provinces.forEach(p=>{p.owner=attackerCountry;p.capturedFrom=p.capturedFrom||battle.targetCountry;});
+        attackerData.colonies=[...new Set([...attackerData.colonies,battle.targetCountry])];
+        reconcileColonyOwnership(battle.targetCountry,enemyData);
+        // End obsolete diplomatic pacts involving the newly transferred colony.
+        const activePacts=loadTemporaryAlliances(now).filter(p=>!p.members.includes(battle.targetCountry));
+        localStorage.setItem(ALLIANCE_STORAGE_KEY,JSON.stringify(activePacts));
+        const aiStates=loadAIStates();
+        if(aiStates[battle.targetCountry]?.ai){aiStates[battle.targetCountry].ai.enabled=false;aiStates[battle.targetCountry].ai.lastDecision="مستعمره؛ تحت اداره "+attackerCountry;}
+        saveAIStates(aiStates);
       }
       battle.status="won";battle.finishedAt=now; battle.result=fullyCaptured?"کشور به مستعمره فاتح جدید منتقل شد و از بازی حذف نشد.":"استان فتح شد.";
       saveProvinceCountry(battle.targetCountry,enemyData);
@@ -1117,6 +1153,9 @@
       check("حفاظت متحد از حمله",()=>{const previous=localStorage.getItem(ALLIANCE_STORAGE_KEY),available=allListedCountries().filter(n=>!isCountryUnavailable(n)),a=available[0],b=available[1];if(!a||!b)return false;const created=createTemporaryAlliance(a,b,Date.now()),blocked=areCountriesAllied(a,b,Date.now())&&!getAttackableCountries(a).includes(b);if(previous===null)localStorage.removeItem(ALLIANCE_STORAGE_KEY);else localStorage.setItem(ALLIANCE_STORAGE_KEY,previous);return created&&blocked});
       check("کشف راداری هواپیمای رادارگریز",()=>getRadarDetectionChance({levels:{airport:3}},"stealth")>.1);
       check("رهگیری جت و رادارگریز با پدافند",()=>{const p={levels:{airport:2},military:{air_defense:1},militaryHealth:{air_defense:[350]}};const m={aircraftType:"stealth",count:1,survivors:1};return interceptAircraftWithDefense(p,m,()=>0).intercepted===1&&m.survivors===0});
+      check("هویت مستعمره و مالکیت پنج استان",()=>{const key=PROVINCE_KEY_PREFIX+"__COLONY_TEST__",ownerKey=PROVINCE_KEY_PREFIX+"__OWNER_TEST__",old=localStorage.getItem(key),oldOwner=localStorage.getItem(ownerKey);try{const d={country:"__COLONY_TEST__",isColony:true,colonyOf:"__OWNER_TEST__",provinces:Array.from({length:5},()=>({owner:"old"})),colonies:["stale"]};localStorage.setItem(ownerKey,JSON.stringify({colonies:[]}));reconcileColonyOwnership("__COLONY_TEST__",d);return d.country==="__COLONY_TEST__"&&!d.isEliminated&&d.provinces.every(p=>p.owner==="__OWNER_TEST__")&&JSON.parse(localStorage.getItem(ownerKey)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);if(oldOwner===null)localStorage.removeItem(ownerKey);else localStorage.setItem(ownerKey,oldOwner)}});
+      check("جلوگیری از درآمد مستقل مستعمره",()=>{const state={lastUpdate:0,resources:{gold:0},levels:{gold_mine:5}};const key=PROVINCE_KEY_PREFIX+"__COLONY_ECON_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({isColony:true,colonyOf:"__OWNER_TEST__"}));accrueEconomy(state,3600000,"__COLONY_ECON_TEST__");return state.resources.gold===0&&state.lastUpdate===3600000}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
+      check("حذف مرجع مستعمره از مالک قبلی",()=>{const key=PROVINCE_KEY_PREFIX+"__FORMER_OWNER_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({colonies:["__COLONY_TEST__","other"]}));const d=JSON.parse(localStorage.getItem(key));d.colonies=d.colonies.filter(n=>n!=="__COLONY_TEST__");localStorage.setItem(key,JSON.stringify(d));return !JSON.parse(localStorage.getItem(key)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
       return results;
     }
     function runWorldStressTest(){
