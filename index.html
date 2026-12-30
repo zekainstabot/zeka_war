@@ -712,11 +712,13 @@
       document.getElementById("menuAlliance").setAttribute("aria-expanded",String(opened));
     });
     document.getElementById("menuCreateAlliance").addEventListener("click",()=>{
-      const country=localStorage.getItem("zekaWarCountry"),target=document.getElementById("menuAllianceTarget").value,message=document.getElementById("menuAllianceMessage");
-      if(!country){message.textContent="ابتدا کشور خودت را انتخاب کن.";return}
-      if(!target){message.textContent="ابتدا کشور متحد را انتخاب کن.";return}
-      if(createTemporaryAlliance(country,target)){message.textContent="اتحاد موقت ۲۴ ساعته با "+target+" برقرار شد؛ حمله به یکدیگر مسدود است."}
-      else message.textContent="ایجاد اتحاد ممکن نشد؛ شرایط اتحاد را بررسی کن.";
+      const country=localStorage.getItem("zekaWarCountry"),target=document.getElementById("menuAllianceTarget").value;
+      if(!country){closeMainMenu();showRegions();return}
+      let result;
+      if(!target)result="ابتدا کشور متحد را از زیرمنوی اتحاد انتخاب کن.";else result=createTemporaryAlliance(country,target)?"اتحاد موقت ۲۴ ساعته با "+target+" برقرار شد؛ حمله به یکدیگر مسدود است.":"ایجاد اتحاد ممکن نشد؛ شرایط اتحاد را بررسی کن.";
+      closeMainMenu();
+      app.innerHTML='<button class="back" id="allianceResultBack" type="button">← بازگشت به مدیریت کشور</button><h1 class="heading">🤝 وضعیت اتحاد</h1><div class="regions"><section class="region wide"><span class="name">'+result+'</span></section></div>';
+      document.getElementById("allianceResultBack").addEventListener("click",()=>showCountryPanel(country));
     });
     const factoryMenu=document.getElementById("factorySubmenu");
     document.getElementById("menuFactory").addEventListener("click",()=>{const open=factoryMenu.classList.toggle("open");document.getElementById("menuFactory").setAttribute("aria-expanded",String(open))});
