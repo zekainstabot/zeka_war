@@ -1414,6 +1414,9 @@
         });
         heading.parentNode.insertBefore(back,heading);
       });
+      app.querySelectorAll("button").forEach(button=>{
+        if(/بازگشت به بالای مدیریت کشور/.test((button.textContent||"").replace(/\s+/g," ").trim()))button.remove();
+      });
       const changeCountryButton=document.getElementById("changeCountry");
       if(changeCountryButton)changeCountryButton.textContent="← بازگشت به انتخاب کشور";
       document.getElementById("changeCountry").onclick=()=>{localStorage.removeItem("zekaWarCountry");showRegions()};
