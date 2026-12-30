@@ -404,11 +404,11 @@
       },1000);
     }
 
-    function renderEconomyPanel(country){
+    function renderEconomyPanel(country,onlyBuildingId=null){
       const state=getEconomyState(country);accrueEconomy(state,Date.now(),country);saveEconomyState(country,state);
       const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">'+label+': <strong id="res-'+id+'">'+(Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2})+'</strong></span>').join("");
       advanceBuildingRepairs(state);
-      const cards=Object.entries(ECONOMY_BUILDINGS).filter(([id])=>id!=="airport"||arguments.length>1).filter(([id])=>arguments.length<2||id===arguments[1]).map(([id,b])=>{
+      const cards=Object.entries(ECONOMY_BUILDINGS).filter(([id])=>onlyBuildingId? id===onlyBuildingId : id!=="airport" ).map(([id,b])=>{
         const level=Number(state.levels[id])||0,next=level+1,cost=level===0?b.cost:buildingUpgradeCost(id,next),condition=state.buildingCondition?.[id]||null,repairing=!!(condition&&condition.repairUntil),hpText=level>0?(repairing?"در حال تعمیر • پایان: "+new Date(condition.repairUntil).toLocaleString("fa-IR")+" • پس از تعمیر: لول "+Math.max(1,level-2).toLocaleString("fa-IR"):"جان: "+Math.ceil(condition?.hp??getBuildingMaxHp(id,level)).toLocaleString("fa-IR")+" / "+getBuildingMaxHp(id,level).toLocaleString("fa-IR")):"";
         const costText=Object.entries(cost).map(([r,v])=>ECONOMY_RESOURCE_NAMES[r]+": "+v.toLocaleString("fa-IR")).join(" • ");
         let detail=b.auto?"تولید خودکار":"تولید با دستور بازیکن";
