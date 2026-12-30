@@ -1396,18 +1396,32 @@
         const savedCounts={};militaryInputs.forEach(field=>savedCounts[field.dataset.unit]=Math.max(0,Math.floor(Number(field.value)||0)));localStorage.setItem(militaryStorageKey,JSON.stringify(savedCounts));refreshMilitaryCapacity();
       }));
       refreshMilitaryCapacity();
+      ensureCountryAIStarted();
     }
-    // Start AI only after province, economy, production and mission systems are initialized.
-    startCountryAI();
-    // Resume saved operations immediately on startup; subsequent ticks keep advancing them.
+    // Defer the expensive AI world simulation until the player enters a country.
+    let countryAIStarted=false;
+    function ensureCountryAIStarted(){
+      if(countryAIStarted)return;
+      countryAIStarted=true;
+      startCountryAI();
+    }
+    // Resume persisted missions in small batches to avoid a startup CPU spike on phones.
     function resumePersistentWarOperations(now=Date.now()){
       const countries=allListedCountries();
-      countries.forEach(country=>{
-        processAirMissions(country,now);
-        processMissileMissions(country,now);
-        processGroundBattles(country,now);
-      });
-      return {countries:countries.length,resumedAt:now};
+      let cursor=0;
+      const batchSize=8;
+      function resumeBatch(){
+        const stop=Math.min(cursor+batchSize,countries.length);
+        for(;cursor<stop;cursor++){
+          const country=countries[cursor];
+          processAirMissions(country,now);
+          processMissileMissions(country,now);
+          processGroundBattles(country,now);
+        }
+        if(cursor<countries.length)setTimeout(resumeBatch,100);
+      }
+      resumeBatch();
+      return {countries:countries.length,resumedAt:now,batched:true};
     }
     resumePersistentWarOperations();
     // One global game clock: battles and air missions continue while the player changes panels/countries.
