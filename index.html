@@ -1462,7 +1462,7 @@
       let factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem(factoryLevelKey))||1));
       const factoryPanel='<h2 class="section-title">کارخانه نظامی</h2><p class="capacity-note">لول فعلی کارخانه: <strong id="factoryLevelValue">'+factoryLevel+'</strong> از ۵</p><div class="buildings">'+militaryFactoryLevels.map(item=>'<article class="building" style="min-height:0;'+(item.level<=factoryLevel?'border-color:var(--green)':'opacity:.65')+'"><div class="building-top"><span>🏭</span><span>لول '+item.level+'</span>'+(item.level<=factoryLevel?'<span style="color:var(--green);font-size:11px"> • آزاد</span>':'<span style="color:var(--muted);font-size:11px"> • قفل</span>')+'</div><div class="building-detail">'+item.units.join('، ')+'</div></article>').join('')+'</div><div class="panel-actions"><button class="confirm" type="button" disabled>هزینه ارتقای لول بعداً تعیین می‌شود</button></div><p class="capacity-note">برد موشک‌ها محدودیت ندارد. تا زمان تعیین هزینه ارتقا، افزایش لول از داخل بازی غیرفعال است.</p>';
       const militaryPanel='<h2 class="section-title">مدیریت ظرفیت پادگان</h2><p class="capacity-note">ظرفیت هر پادگان ۵٬۰۰۰ واحد است. تعداد نیروها و تجهیزات را وارد کن؛ همه موارد از همین ظرفیت مشترک استفاده می‌کنند.</p><div class="military-summary"><div class="military-stat">ظرفیت کل<strong>۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong id="militaryUsed">۰</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong id="militaryFree">۵٬۰۰۰</strong></div><div class="military-stat">ظرفیت حمل سرباز<strong id="truckCapacity">۰</strong></div></div><div id="militaryWarning" class="capacity-note" role="status">مجموع ظرفیت اشغال‌شده نباید از ۵٬۰۰۰ بیشتر شود.</div><div class="military-units">'+unitCards+'</div>';
-      app.innerHTML='<button class="menu-item" id="homeCountryReport" type="button">📑 گزارش کشور</button><h1 class="heading">🏛️ '+name+'</h1>'+renderProvinceManagement(name,false)+''
+      app.innerHTML='<h1 class="heading">🏛️ '+name+'</h1>'+renderProvinceManagement(name,false)+''
       // Add a contextual back control to every major management section.
       const managementSections=[...app.querySelectorAll("h2.section-title")];
       managementSections.forEach((heading,index)=>{
@@ -1483,7 +1483,6 @@
       });
 
 
-      document.getElementById("homeCountryReport").addEventListener("click",()=>showCountryReport(name));
       wireProvinceManagement(name);
       wireFactoryProduction(name);
       startFactoryProductionRefresh(name);
@@ -1549,7 +1548,7 @@
       }
     },100);
     const saved=localStorage.getItem("zekaWarCountry");
-    if(saved){showCountryPanel(saved)}
+    if(saved){showCountryPanel(saved);showCountryReport(saved)}
     else showRegions();
   </script>
 </body>
