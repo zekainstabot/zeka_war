@@ -612,10 +612,36 @@
     }
     let aiStates=initializeCountryAI();
     let aiTurnTimer=null;
+    let aiBatchRunning=false;
+    function runAllAICountryTurnsBatched(){
+      if(aiBatchRunning)return;
+      aiBatchRunning=true;
+      const states=loadAIStates();
+      const names=allListedCountries().filter(name=>!isCountryUnavailable(name));
+      const player=localStorage.getItem("zekaWarCountry");
+      let cursor=0;
+      const batchSize=6;
+      function processBatch(){
+        const stop=Math.min(cursor+batchSize,names.length);
+        for(;cursor<stop;cursor++){
+          const name=names[cursor];
+          if(name===player)continue;
+          if(!states[name])states[name]={...createInitialCountryState(),ai:{enabled:true,turns:0,strategy:"balanced",lastDecision:"آماده‌سازی برنامه کشور",pendingAction:null,lastTurn:0}};
+          runAICountryTurn(name,states[name]);
+        }
+        saveAIStates(states);
+        if(cursor<names.length){
+          setTimeout(processBatch,120);
+        }else{
+          aiBatchRunning=false;
+        }
+      }
+      processBatch();
+    }
     function startCountryAI(){
       if(aiTurnTimer!==null)clearInterval(aiTurnTimer);
-      runAllAICountryTurns();
-      aiTurnTimer=setInterval(runAllAICountryTurns,AI_TURN_INTERVAL);
+      runAllAICountryTurnsBatched();
+      aiTurnTimer=setInterval(runAllAICountryTurnsBatched,AI_TURN_INTERVAL);
     }
     const app=document.getElementById("app");
     let chosen=null;
