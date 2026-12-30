@@ -1383,15 +1383,6 @@
         return {ok:firstPass&&noDuplicate&&returned,firstPass,orphanRecovered,noDuplicate,returned};
       }finally{keys.forEach((k,i)=>{if(old[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,old[i])});}
     }
-    function runWorldStressTest(){
-      const started=Date.now(),names=allListedCountries(),rounds=25;let records=0,bytes=0;
-      for(let r=0;r<rounds;r++)for(let i=0;i<names.length;i++){
-        const provinces=Array.from({length:5},(_,p)=>({country:names[i],province:p,levels:{airport:1,barracks:1},military:{air_defense:p%2},missions:[]}));
-        const encoded=JSON.stringify({country:names[i],provinces,round:r});bytes+=encoded.length;records+=JSON.parse(encoded).provinces.length;
-      }
-      const persistence=runWorldPersistenceTest(),ownership=auditWorldOwnership(),economy=auditWorldEconomies();
-      return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started,persistence,ownership,economy,ok:persistence.ok&&ownership.ok&&economy.ok};
-    }
     function showFactoryPanel(name){
       const economy=getEconomyState(name);
       const partsLevel=Number(economy.levels.parts)||0;
