@@ -1411,15 +1411,23 @@
     }
     resumePersistentWarOperations();
     // One global game clock: battles and air missions continue while the player changes panels/countries.
+    const missionCountries=allListedCountries();
+    let missionCursor=0;
     setInterval(()=>{
-      const countries=allListedCountries();
-      countries.forEach(country=>{processAirMissions(country);processMissileMissions(country);processGroundBattles(country)});
+      const stop=Math.min(missionCursor+12,missionCountries.length);
+      for(;missionCursor<stop;missionCursor++){
+        const country=missionCountries[missionCursor];
+        processAirMissions(country);
+        processMissileMissions(country);
+        processGroundBattles(country);
+      }
+      if(missionCursor>=missionCountries.length)missionCursor=0;
       const selected=localStorage.getItem("zekaWarCountry"),status=document.getElementById("groundBattleStatus");
       if(status&&selected){
         const state=loadProvinceCountry(selected),active=state.groundBattles.filter(b=>b.status==="active"),recent=state.groundBattles.filter(b=>b.status!=="active").slice(-3);
         status.textContent=active.length?active.map(b=>"نبرد با "+b.targetCountry+" • دور "+(b.rounds||0)+" • نیروی مهاجم: "+armyTotal(b.units)).join(" | "):recent.length?recent.map(b=>b.result||b.status).join(" | "):"نبرد فعالی وجود ندارد.";
       }
-    },1000);
+    },100);
     const saved=localStorage.getItem("zekaWarCountry");
     if(saved){showCountryPanel(saved)}
     else showRegions();
