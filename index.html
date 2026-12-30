@@ -25,7 +25,7 @@
 </head>
 <body>
   <section class="shell" aria-live="polite">
-    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
+    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button><button class="menu-item" id="menuEconomicProfile">📊 پروفایل اقتصادی</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
     <main id="app">
       <div class="step">مرحله ۱ از ۲</div><h1 class="heading">کشورت را انتخاب کن</h1>
       <p class="hint">ابتدا منطقه جغرافیایی را انتخاب کن تا فهرست کشورهای آن نمایش داده شود.</p>
@@ -650,6 +650,7 @@
     menuToggle.addEventListener("click",()=>{const open=mainMenu.classList.toggle("open");menuToggle.setAttribute("aria-expanded",String(open))});
     document.getElementById("menuCountries").addEventListener("click",()=>{closeMainMenu();showRegions()});
     document.getElementById("menuMyCountry").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showCountryPanel(country);else showRegions()});
+    document.getElementById("menuEconomicProfile").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showEconomicProfile(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
     document.addEventListener("click",event=>{if(!event.target.closest(".menu-wrap"))closeMainMenu()});
     let chosen=null;
     function showRegions(){
@@ -1313,6 +1314,11 @@
       }
       const persistence=runWorldPersistenceTest(),ownership=auditWorldOwnership(),economy=auditWorldEconomies();
       return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started,persistence,ownership,economy,ok:persistence.ok&&ownership.ok&&economy.ok};
+    }
+    function showEconomicProfile(name){
+      app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">موجودی منابع، جمعیت، تولید و وضعیت ساختمان‌های اقتصادی کشور.</p>'+renderEconomyPanel(name);
+      document.getElementById("economicProfileBack").onclick=()=>showCountryPanel(name);
+      wireEconomyActions(name);
     }
     function showCountryPanel(name){
       const buildings=[
