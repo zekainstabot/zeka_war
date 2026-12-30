@@ -25,7 +25,7 @@
 </head>
 <body>
   <section class="shell" aria-live="polite">
-    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button><button class="menu-item" id="menuEconomicProfile">📊 پروفایل اقتصادی</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
+    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button><button class="menu-item" id="menuEconomicProfile">📊 پروفایل اقتصادی</button><button class="menu-item" id="menuMilitaryProfile">🛡️ پروفایل نظامی</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
     <main id="app">
       <div class="step">مرحله ۱ از ۲</div><h1 class="heading">کشورت را انتخاب کن</h1>
       <p class="hint">ابتدا منطقه جغرافیایی را انتخاب کن تا فهرست کشورهای آن نمایش داده شود.</p>
@@ -651,6 +651,7 @@
     document.getElementById("menuCountries").addEventListener("click",()=>{closeMainMenu();showRegions()});
     document.getElementById("menuMyCountry").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showCountryPanel(country);else showRegions()});
     document.getElementById("menuEconomicProfile").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showEconomicProfile(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
+    document.getElementById("menuMilitaryProfile").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showMilitaryProfile(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
     document.addEventListener("click",event=>{if(!event.target.closest(".menu-wrap"))closeMainMenu()});
     let chosen=null;
     function showRegions(){
@@ -1314,6 +1315,29 @@
       }
       const persistence=runWorldPersistenceTest(),ownership=auditWorldOwnership(),economy=auditWorldEconomies();
       return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started,persistence,ownership,economy,ok:persistence.ok&&ownership.ok&&economy.ok};
+    }
+    function showMilitaryProfile(name){
+      const units=[
+        {id:"soldier",icon:"🪖",name:"سرباز",space:1},{id:"truck",icon:"🚚",name:"کامیون",space:3},
+        {id:"tank",icon:"🛡️",name:"تانک",space:5},{id:"helicopter",icon:"🚁",name:"هلیکوپتر",space:7},
+        {id:"drone",icon:"🛸",name:"پهپاد",space:2},{id:"fighter",icon:"✈️",name:"جت جنگنده",space:10},
+        {id:"stealth",icon:"🛩️",name:"هواپیمای رادارگریز",space:15},{id:"air_defense",icon:"🎯",name:"پدافند",space:4},
+        {id:"artillery",icon:"💥",name:"توپخانه",space:8},{id:"normal_missile",icon:"🚀",name:"موشک عادی",space:1},
+        {id:"atomic_missile",icon:"☢️",name:"موشک اتمی",space:3},{id:"hydrogen_missile",icon:"☢️",name:"موشک هیدروژنی",space:5}
+      ];
+      let counts={};try{counts=JSON.parse(localStorage.getItem("zekaWarMilitary_"+name)||"{}")||{}}catch(_){counts={}}
+      const data=loadProvinceCountry(name);
+      const used=units.reduce((sum,u)=>sum+Math.max(0,Math.floor(Number(counts[u.id])||0))*u.space,0);
+      const total=units.reduce((sum,u)=>sum+Math.max(0,Math.floor(Number(counts[u.id])||0)),0);
+      const cards=units.map(u=>'<article class="building"><div class="building-top"><span class="building-icon">'+u.icon+'</span><span>'+u.name+'</span></div><div class="building-count">'+Math.max(0,Math.floor(Number(counts[u.id])||0)).toLocaleString("fa-IR")+'</div><div class="building-detail">ظرفیت اشغال‌شده: '+(Math.max(0,Math.floor(Number(counts[u.id])||0))*u.space).toLocaleString("fa-IR")+'</div></article>').join("");
+      const defenses=data.provinces.reduce((sum,p)=>sum+(Number(p.military?.air_defense)||0),0);
+      const activeAir=(data.airMissions||[]).filter(m=>!m.returned).length;
+      const activeGround=(data.groundBattles||[]).filter(m=>m.status==="active").length;
+      const missiles=(data.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone).length;
+      const factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem("zekaWarMilitaryFactoryLevel_"+name))||1));
+      app.innerHTML='<button class="back" id="militaryProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش نیروها و آمادگی نظامی</div><h1 class="heading">🛡️ پروفایل نظامی • '+name+'</h1><p class="hint">نمای کلی نیروها، ظرفیت پادگان، پدافند و عملیات فعال کشور.</p><div class="military-summary"><div class="military-stat">تعداد کل واحدها<strong>'+total.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong>'+used.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong>'+Math.max(0,5000-used).toLocaleString("fa-IR")+'</strong></div><div class="military-stat">لول کارخانه نظامی<strong>'+factoryLevel.toLocaleString("fa-IR")+' / ۵</strong></div></div><h2 class="section-title">ترکیب نیروها و تجهیزات</h2><div class="buildings">'+cards+'</div><h2 class="section-title">وضعیت دفاع و عملیات</h2><section class="region"><div class="capacity-note">پدافند مستقر در استان‌ها: '+defenses.toLocaleString("fa-IR")+'</div><div class="capacity-note">حملات هوایی فعال: '+activeAir.toLocaleString("fa-IR")+'</div><div class="capacity-note">نبردهای زمینی فعال: '+activeGround.toLocaleString("fa-IR")+'</div><div class="capacity-note">موشک‌های ورودی در مسیر: '+missiles.toLocaleString("fa-IR")+'</div></section><button class="confirm" id="openMilitaryManagement">باز کردن مدیریت نظامی</button>';
+      document.getElementById("militaryProfileBack").onclick=()=>showCountryPanel(name);
+      document.getElementById("openMilitaryManagement").onclick=()=>showCountryPanel(name);
     }
     function showEconomicProfile(name){
       app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">موجودی منابع، جمعیت، تولید و وضعیت ساختمان‌های اقتصادی کشور.</p>'+renderEconomyPanel(name);
