@@ -25,7 +25,7 @@
 </head>
 <body>
   <section class="shell" aria-live="polite">
-    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button><button class="menu-item" id="menuEconomicProfile">📊 پروفایل اقتصادی</button><button class="menu-item" id="menuMilitaryProfile">🛡️ پروفایل نظامی</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
+    <header><div class="menu-wrap"><button class="menu-toggle" id="menuToggle" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainMenu">☰</button><nav class="menu-pop" id="mainMenu" aria-label="منوی اصلی"><button class="menu-item" id="menuCountries">🌍 انتخاب کشور</button><button class="menu-item" id="menuMyCountry">🏛️ مدیریت کشور من</button><button class="menu-item" id="menuEconomicProfile">📊 پروفایل اقتصادی</button><button class="menu-item" id="menuMilitaryProfile">🛡️ پروفایل نظامی</button><button class="menu-item" id="menuFactory">🏭 کارخانه</button></nav></div><div class="eyebrow">STRATEGY • DIPLOMACY • WAR</div><div class="logo">ZEKA WAR</div><div class="subtitle">جهان در انتظار انتخاب توست</div></header>
     <main id="app">
       <div class="step">مرحله ۱ از ۲</div><h1 class="heading">کشورت را انتخاب کن</h1>
       <p class="hint">ابتدا منطقه جغرافیایی را انتخاب کن تا فهرست کشورهای آن نمایش داده شود.</p>
@@ -652,6 +652,7 @@
     document.getElementById("menuMyCountry").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showCountryPanel(country);else showRegions()});
     document.getElementById("menuEconomicProfile").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showEconomicProfile(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
     document.getElementById("menuMilitaryProfile").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showMilitaryProfile(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
+    document.getElementById("menuFactory").addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(country)showFactoryPanel(country);else{alert("ابتدا کشور خودت را انتخاب کن.");showRegions()}});
     document.addEventListener("click",event=>{if(!event.target.closest(".menu-wrap"))closeMainMenu()});
     let chosen=null;
     function showRegions(){
@@ -1315,6 +1316,14 @@
       }
       const persistence=runWorldPersistenceTest(),ownership=auditWorldOwnership(),economy=auditWorldEconomies();
       return {countries:names.length,rounds,provinceRecords:records,bytes,elapsedMs:Date.now()-started,persistence,ownership,economy,ok:persistence.ok&&ownership.ok&&economy.ok};
+    }
+    function showFactoryPanel(name){
+      const economy=getEconomyState(name);
+      const partsLevel=Number(economy.levels.parts)||0;
+      const militaryLevel=Number(economy.levels.military_factory)||0;
+      app.innerHTML='<button class="back" id="factoryPanelBack">← بازگشت به مدیریت کشور</button><div class="step">خطوط تولید و سفارش ساخت</div><h1 class="heading">🏭 کارخانه‌های '+name+'</h1><p class="hint">از این بخش برای ثبت سفارش تولید قطعات و تجهیزات نظامی استفاده کن.</p><div class="military-summary"><div class="military-stat">لول کارخانه قطعات<strong>'+partsLevel.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">لول کارخانه نظامی<strong>'+militaryLevel.toLocaleString("fa-IR")+'</strong></div></div>'+productionPanelMarkup(name);
+      document.getElementById("factoryPanelBack").onclick=()=>showCountryPanel(name);
+      wireFactoryProduction(name);
     }
     function showMilitaryProfile(name){
       const units=[
