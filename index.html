@@ -1402,13 +1402,14 @@
       // Add a contextual back control to every major management section.
       const managementSections=[...app.querySelectorAll("h2.section-title")];
       managementSections.forEach((heading,index)=>{
+        if(index===0)return;
         const back=document.createElement("button");
         back.type="button";
         back.className="back section-back";
-        back.textContent=index===0?"↑ بازگشت به بالای مدیریت کشور":"← بازگشت به بخش قبلی";
+        back.textContent="← بازگشت به بخش قبلی";
         back.setAttribute("aria-label",back.textContent);
         back.addEventListener("click",()=>{
-          const target=index===0?app.querySelector(".heading"):managementSections[index-1];
+          const target=managementSections[index-1];
           if(target)target.scrollIntoView({behavior:"smooth",block:"start"});
         });
         heading.parentNode.insertBefore(back,heading);
