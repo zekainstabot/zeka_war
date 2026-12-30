@@ -1215,7 +1215,7 @@
       const colonyNames=(data.colonies||[]).join("، ")||"مستعمره‌ای ثبت نشده است";
       const allyOptions=getAttackableCountries(country).map(n=>'<option value="'+n+'">'+n+'</option>').join("");
       const unitCosts=Object.entries({soldier:"سرباز",truck:"کامیون",tank:"تانک",helicopter:"هلیکوپتر",drone:"پهپاد",fighter:"جت جنگنده",stealth:"رادارگریز",air_defense:"پدافند",artillery:"توپخانه",normal_missile:"موشک عادی",atomic_missile:"موشک اتمی",hydrogen_missile:"موشک هیدروژنی"}).map(([id,label])=>{const cost=getFactoryProductionCosts(id);return '<div class="capacity-note">'+label+': '+Object.entries(cost).map(([resource,amount])=>ECONOMY_RESOURCE_NAMES[resource]+': '+amount).join(' • ')+'</div>'}).join("");
-      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+' • مستعمرات: '+colonyCount+'</div><div class="capacity-note">کشورهای تحت کنترل: '+colonyNames+'</div><div class="capacity-note">هشدار راداری: سطح فرودگاه هر استان، شانس کشف و رهگیری هواپیماها را افزایش می‌دهد.</div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<div class="capacity-note"><strong>هزینه تولید تجهیزات نظامی</strong></div>'+unitCosts+'<button class="confirm" id="runIntegrityTests" type="button">اجرای تست‌های سلامت و نبرد</button><div class="capacity-note" id="integrityTestStatus" role="status">تست‌ها بدون تغییر در ذخیره بازی اجرا می‌شوند.</div></section>';
+      return '<h2 class="section-title">گزارش توازن و سلامت بازی</h2><section class="region"><div class="capacity-note">پدافند مستقر: '+defenses+' • موشک ورودی: '+incoming+' • مأموریت هوایی فعال: '+activeAir+' • نبرد زمینی فعال: '+activeGround+' • مستعمرات: '+colonyCount+'</div><div class="capacity-note">کشورهای تحت کنترل: '+colonyNames+'</div><div class="capacity-note">هشدار راداری: سطح فرودگاه هر استان، شانس کشف و رهگیری هواپیماها را افزایش می‌دهد.</div><div class="capacity-note"><strong>نرخ تولید ساعتی منابع</strong></div>'+(rates||'<div class="capacity-note">ساختمان تولیدکننده فعالی وجود ندارد.</div>')+'<div class="capacity-note"><strong>هزینه تولید تجهیزات نظامی</strong></div>'+unitCosts+'</section>';
     }
     function runGameIntegrityTests(){
       const results=[];
@@ -1443,10 +1443,6 @@
       const aiStatus=document.getElementById("aiCountryStatus");
       if(aiStatus)aiStatus.textContent=aiCountryCount.toLocaleString("fa-IR")+" کشور رقیب • تصمیم‌گیری مستقل هر ۶۰ ثانیه • ساخت و ارتقای واقعی، تولید تجهیزات و حمله موشکی خودکار هر ۶۰ ثانیه انجام می‌شود.";
 
-      document.getElementById("runIntegrityTests").onclick=()=>{
-        const results=runGameIntegrityTests(),failed=results.filter(x=>!x.ok);
-        document.getElementById("integrityTestStatus").textContent=results.filter(x=>x.ok).length+"/"+results.length+" تست موفق"+(failed.length?" • ناموفق: "+failed.map(x=>x.name).join("، "):" • همه تست‌ها موفق");
-      };
       wireProvinceManagement(name);
       wireFactoryProduction(name);
       startFactoryProductionRefresh(name);
