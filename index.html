@@ -794,7 +794,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
     const EXCHANGE_KEY="zekaWarBilateralExchanges";
     const EXCHANGE_RESOURCES={gold:"طلا",currency:"ارز",food:"غذا",power:"برق",iron:"آهن",parts:"قطعات",oil:"نفت"};
     const EXCHANGE_UNIT_VALUES={gold:100,currency:1,food:2,power:3,iron:5,parts:8,oil:4};
-    const EXCHANGE_VALUE_TOLERANCE=0.05;
+    const EXCHANGE_VALUE_TOLERANCE=0.50;
     function exchangeOfferValues(giveKey,giveAmount,getKey,getAmount){const giveValue=(EXCHANGE_UNIT_VALUES[giveKey]||0)*Number(giveAmount),getValue=(EXCHANGE_UNIT_VALUES[getKey]||0)*Number(getAmount);if(!giveValue||!getValue)return null;return {giveValue,getValue,difference:Math.abs(giveValue-getValue)/Math.max(giveValue,getValue)}}
     function isFairExchange(giveKey,giveAmount,getKey,getAmount){const v=exchangeOfferValues(giveKey,giveAmount,getKey,getAmount);return !!(v&&v.difference<=EXCHANGE_VALUE_TOLERANCE)}
     function readExchanges(){try{const x=JSON.parse(localStorage.getItem(EXCHANGE_KEY)||"[]");return Array.isArray(x)?x:[]}catch(_){return []}}
