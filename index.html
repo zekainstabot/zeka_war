@@ -847,6 +847,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
         inbox.querySelectorAll("[data-exchange-reject]").forEach(btn=>btn.onclick=()=>{const result=finishExchange(btn.dataset.exchangeReject,false),status=document.getElementById("exchangeStatus");if(status)status.textContent=result.message;renderExchangePanels()});
       }renderExchangePanels();
     }
+    setInterval(advanceExchangeDeliveries,1000);
     document.getElementById("menuExchange").addEventListener("click",showExchangePage);
     const factoryMenu=document.getElementById("factorySubmenu");
     document.getElementById("menuFactory").addEventListener("click",()=>{const open=factoryMenu.classList.toggle("open");document.getElementById("menuFactory").setAttribute("aria-expanded",String(open))});
