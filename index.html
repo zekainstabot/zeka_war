@@ -1433,12 +1433,26 @@
       document.getElementById("singleBuildingBack").onclick=()=>showCountryPanel(name);
       wireEconomyActions(name,()=>showSingleBuildingManagement(name,id));
     }
+    function renderEconomicStatusPanel(country){
+      const state=getEconomyState(country);accrueEconomy(state,Date.now(),country);advanceBuildingRepairs(state);saveEconomyState(country,state);
+      const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">' + label + ': <strong>' + (Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2}) + '</strong></span>').join("");
+      const cards=Object.entries(ECONOMY_BUILDINGS).filter(([id])=>id!=="airport").map(([id,b])=>{
+        const level=Number(state.levels[id])||0,condition=state.buildingCondition?.[id]||null,repairing=!!(condition&&condition.repairUntil);
+        let detail=level===0?"ساخته نشده":b.auto?"تولید خودکار":"تولید با دستور بازیکن";
+        if(b.resource&&level>0)detail+=" • "+effectiveBuildingProductionPerHour(country,id).toLocaleString("fa-IR",{maximumFractionDigits:2})+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
+        if(id==="housing")detail+=" • جمعیت "+Math.floor(state.population).toLocaleString("fa-IR")+" / ظرفیت "+(level?getHousingCapacity(level).toLocaleString("fa-IR"):"۰");
+        if(id==="bank")detail+=" • مالیات "+((BANK_TAX_RATES[level]||0)*getProvinceEconomicConditionRatio(country,"bank",Date.now(),level)).toLocaleString("fa-IR",{maximumFractionDigits:3})+" ارز / شهروند / ساعت";
+        if(id==="barracks")detail+=" • ظرفیت "+(level?getBarracksCapacity(level).toLocaleString("fa-IR"):"۰");
+        const health=level>0?(repairing?"در حال تعمیر • پایان: "+new Date(condition.repairUntil).toLocaleString("fa-IR"):"سلامت: "+Math.ceil(condition?.hp??getBuildingMaxHp(id,level)).toLocaleString("fa-IR")+" / "+getBuildingMaxHp(id,level).toLocaleString("fa-IR")):"";
+        return '<article class="building"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div>'+(health?'<div class="building-detail">'+health+'</div>':'')+'</article>';
+      }).join("");
+      return '<h2 class="section-title">موجودی و منابع اقتصادی</h2><section class="region"><div class="count" style="line-height:2">'+resources+'</div><div class="count">جمعیت کشور: '+Math.floor(state.population).toLocaleString("fa-IR")+'</div></section><h2 class="section-title">وضعیت ساختمان‌ها و تولید</h2><p class="hint">این بخش فقط گزارش وضعیت است؛ ساخت و ارتقای ساختمان‌ها از منوی مربوط به هر بخش انجام می‌شود.</p><div class="buildings">'+cards+'</div>';
+    }
     function showEconomicProfile(name){
       const countryData=loadProvinceCountry(name),economyData=getEconomyState(name),population=countryData.provinces.reduce((sum,p)=>sum+Math.max(0,Number(p.population)||0),0);
       const economyOverview='<h2 class="section-title">اطلاعات اقتصادی کشور</h2><div class="regions"><section class="region"><span class="name">👥 جمعیت کل</span><span class="count">'+Math.floor(population).toLocaleString("fa-IR")+'</span></section><section class="region"><span class="name">🪙 موجودی طلا</span><span class="count">'+Math.floor(Number(economyData.resources.gold)||0).toLocaleString("fa-IR")+'</span></section><section class="region"><span class="name">💰 موجودی ارز</span><span class="count">'+Math.floor(Number(economyData.resources.currency)||0).toLocaleString("fa-IR")+'</span></section></div>';
-      app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">موجودی منابع، جمعیت، تولید و وضعیت ساختمان‌های اقتصادی کشور.</p>'+economyOverview+renderEconomyPanel(name)+renderWarAuditPanel(name,"economic");
+      app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">نمای کلی موجودی منابع، جمعیت، تولید و سلامت ساختمان‌های اقتصادی؛ بدون گزینه ساخت یا ارتقا.</p>'+economyOverview+renderEconomicStatusPanel(name)+renderWarAuditPanel(name,"economic");
       document.getElementById("economicProfileBack").onclick=()=>showCountryPanel(name);
-      wireEconomyActions(name);
     }
     function showCountryPanel(name){
       const buildings=[
