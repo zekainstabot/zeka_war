@@ -480,6 +480,26 @@
     function saveAllianceRequests(list){localStorage.setItem(ALLIANCE_REQUESTS_KEY,JSON.stringify(list))}
     function renderAllianceRequests(country){const box=document.getElementById("allianceRequestsInbox");if(!box)return;const items=loadAllianceRequests().filter(r=>r.to===country);box.innerHTML=items.length?items.map(r=>'<section class="region alliance-request-card"><strong>'+r.from+'</strong><div class="capacity-note">مدت پیشنهادی: '+r.days+' روز</div><div class="alliance-request-actions"><button class="menu-item" data-alliance-accept="'+r.id+'">تأیید</button><button class="menu-item" data-alliance-reject="'+r.id+'">رد</button></div></section>').join(""):'<div class="capacity-note">در حال حاضر درخواست اتحادی دریافت نشده است.</div>';box.querySelectorAll("[data-alliance-accept]").forEach(btn=>btn.addEventListener("click",()=>{const list=loadAllianceRequests(),req=list.find(x=>x.id===btn.dataset.allianceAccept&&x.to===country);if(req&&createTemporaryAlliance(country,req.from,Date.now(),req.days)){saveAllianceRequests(list.filter(x=>x.id!==req.id));renderAllianceRequests(country);document.getElementById("menuAllianceMessage").textContent="اتحاد با "+req.from+" برای "+req.days+" روز برقرار شد."}}));box.querySelectorAll("[data-alliance-reject]").forEach(btn=>btn.addEventListener("click",()=>{saveAllianceRequests(loadAllianceRequests().filter(x=>x.id!==btn.dataset.allianceReject));renderAllianceRequests(country)}))}
     function maybeSendAIAllianceRequest(countryName,now=Date.now()){const player=localStorage.getItem("zekaWarCountry");if(!player||countryName===player||isCountryUnavailable(countryName)||isCountryUnavailable(player)||areCountriesAllied(countryName,player,now))return;const pending=loadAllianceRequests();if(pending.filter(r=>r.to===player).length>=5||pending.some(r=>r.from===countryName&&r.to===player))return;if(Math.random()<0.0007){const days=[1,2,3,7][Math.floor(Math.random()*4)];pending.push({id:"alliance_request_"+now+"_"+countryName,from:countryName,to:player,days,createdAt:now,status:"pending"});saveAllianceRequests(pending)}}
+    function maybeSendAIAllianceRequestToAI(countryName,now=Date.now()){
+      if(isCountryUnavailable(countryName)||getActiveAlliance(countryName,now))return;
+      const states=loadAIStates(),targets=allListedCountries().filter(n=>n!==countryName&&n!==localStorage.getItem("zekaWarCountry")&&!isCountryUnavailable(n)&&states[n]?.ai?.enabled&&!getActiveAlliance(n,now));
+      if(!targets.length||Math.random()>=0.0007)return;
+      const pending=loadAllianceRequests();if(pending.some(r=>r.from===countryName))return;
+      const target=targets[Math.floor(Math.random()*targets.length)],days=[1,2,3,7][Math.floor(Math.random()*4)];
+      pending.push({id:"alliance_request_"+now+"_"+countryName,from:countryName,to:target,days,createdAt:now,status:"pending"});saveAllianceRequests(pending);
+    }
+    function processAIAllianceRequests(countryName,now=Date.now()){
+      const states=loadAIStates(),ai=states[countryName]?.ai;
+      if(!ai?.enabled||countryName===localStorage.getItem("zekaWarCountry"))return;
+      const pending=loadAllianceRequests(),mine=pending.filter(r=>r.to===countryName);if(!mine.length)return;
+      const remaining=pending.filter(r=>r.to!==countryName);
+      mine.forEach(req=>{
+        const valid=req.from&&req.from!==countryName&&!isCountryUnavailable(req.from)&&!getActiveAlliance(countryName,now)&&!getActiveAlliance(req.from,now);
+        const accepts=valid&&Math.random()<(ai.strategy==="balanced"?0.65:ai.strategy==="development"?0.72:0.55);
+        if(accepts)createTemporaryAlliance(countryName,req.from,now,req.days);
+      });
+      saveAllianceRequests(remaining);
+    }
     function loadTemporaryAlliances(now=Date.now()){
       let list=[];try{list=JSON.parse(localStorage.getItem(ALLIANCE_STORAGE_KEY)||"[]")}catch(_){list=[]}
       return (Array.isArray(list)?list:[]).filter(a=>a&&Array.isArray(a.members)&&a.members.length>=2&&Number(a.expiresAt)>now);
@@ -520,6 +540,8 @@
     function runAICountryTurn(countryName,state,now=Date.now()){
       const ai=state.ai;if(!ai||!ai.enabled||countryName===localStorage.getItem("zekaWarCountry")||isCountryUnavailable(countryName))return state;
       maybeSendAIAllianceRequest(countryName,now);
+      maybeSendAIAllianceRequestToAI(countryName,now);
+      processAIAllianceRequests(countryName,now);
       let economy=getEconomyState(countryName);
       if(!ai.economySynced){const initialProvinceData=loadProvinceCountry(countryName);PROVINCE_BUILDING_IDS.forEach(id=>economy.levels[id]=Math.max(Number(economy.levels[id])||0,Number(initialProvinceData.globalLevels[id])||1));ai.economySynced=true}
       accrueEconomy(economy,now,countryName);saveEconomyState(countryName,economy);
