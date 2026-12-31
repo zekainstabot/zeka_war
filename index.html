@@ -425,7 +425,7 @@
       }).join("");
       return productionPanelMarkup(country)+'<h2 class="section-title">اقتصاد و موجودی منابع</h2><section class="region"><span class="name">موجودی منابع</span><div class="count" style="line-height:2">'+resources+'</div><div class="count">جمعیت کشور: '+Math.floor(state.population).toLocaleString("fa-IR")+'</div></section><h2 class="section-title">ساختمان‌ها و تولیدات</h2><div class="buildings">'+cards+'</div>';
     }
-    function wireEconomyActions(country){
+    function wireEconomyActions(country,afterAction=null){
       app.querySelectorAll(".economy-action").forEach(button=>button.addEventListener("click",()=>{
         const id=button.dataset.building,b=ECONOMY_BUILDINGS[id];let state=getEconomyState(country);accrueEconomy(state,Date.now(),country);
         const level=Number(state.levels[id])||0;if(level>=5||state.buildingCondition?.[id]?.repairUntil)return;
@@ -433,7 +433,7 @@
         const missing=Object.entries(cost).filter(([r,n])=>(Number(state.resources[r])||0)<n);
         if(missing.length){alert("منابع کافی نیست:\\n"+missing.map(([r,n])=>ECONOMY_RESOURCE_NAMES[r]+": "+n.toLocaleString("fa-IR")).join("\\n"));saveEconomyState(country,state);return}
         Object.entries(cost).forEach(([r,n])=>state.resources[r]-=n);
-        state.levels[id]=level+1;state.lastUpdate=Date.now();saveEconomyState(country,state);const provinceData=loadProvinceCountry(country);provinceData.globalLevels[id]=Math.max(1,state.levels[id]);provinceData.provinces.forEach(p=>{const condition=p.buildingCondition?.[id];if(!condition?.repairUntil)p.levels[id]=provinceData.globalLevels[id]});saveProvinceCountry(country,provinceData);showCountryPanel(country);
+        state.levels[id]=level+1;state.lastUpdate=Date.now();saveEconomyState(country,state);const provinceData=loadProvinceCountry(country);provinceData.globalLevels[id]=Math.max(1,state.levels[id]);provinceData.provinces.forEach(p=>{const condition=p.buildingCondition?.[id];if(!condition?.repairUntil)p.levels[id]=provinceData.globalLevels[id]});saveProvinceCountry(country,provinceData);if(afterAction)afterAction();else showCountryPanel(country);
       }));
     }
 
@@ -729,7 +729,7 @@
     factoryMenu.querySelectorAll("[data-factory]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showEconomicProfile(country);requestAnimationFrame(()=>{const card=app.querySelector('[data-building="'+button.dataset.factory+'"]');if(card)card.scrollIntoView({behavior:"smooth",block:"center"})})}));
     const buildingsMenu=document.getElementById("buildingsSubmenu");
     document.getElementById("menuBuildings").addEventListener("click",()=>{const open=buildingsMenu.classList.toggle("open");document.getElementById("menuBuildings").setAttribute("aria-expanded",String(open))});
-    buildingsMenu.querySelectorAll("[data-building-menu]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}if(button.dataset.buildingMenu==="airport"){showAirportManagement(country);return}showEconomicProfile(country);requestAnimationFrame(()=>{const card=app.querySelector('[data-building="'+button.dataset.buildingMenu+'"]');if(card)card.scrollIntoView({behavior:"smooth",block:"center"})})}));
+    buildingsMenu.querySelectorAll("[data-building-menu]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showSingleBuildingManagement(country,button.dataset.buildingMenu)}));
     const attackMenu=document.getElementById("attackSubmenu");
     document.getElementById("menuAttack").addEventListener("click",()=>{const open=attackMenu.classList.toggle("open");document.getElementById("menuAttack").setAttribute("aria-expanded",String(open))});
     attackMenu.querySelectorAll("[data-attack-menu]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showCountryPanel(country);const attackPanel=document.getElementById("attackOperationsPanel");if(attackPanel)attackPanel.style.display="block";requestAnimationFrame(()=>{const ids={air:"militaryAirSection",missile:"militaryMissileSection",ground:"militaryGroundSection"};const target=document.getElementById(ids[button.dataset.attackMenu]);if(target)target.scrollIntoView({behavior:"smooth",block:"start"})})}));
@@ -1426,6 +1426,12 @@
       app.innerHTML='<button class="back" id="airportManagementBack">← بازگشت به مدیریت کشور</button><div class="step">مدیریت فرودگاه</div><h1 class="heading">✈️ فرودگاه</h1><p class="hint">ساخت و ارتقای فرودگاه و مشاهده ظرفیت استقرار هواپیماها.</p>'+renderEconomyPanel(name,"airport");
       document.getElementById("airportManagementBack").onclick=()=>showCountryPanel(name);
       wireEconomyActions(name);
+    }
+    function showSingleBuildingManagement(name,id){
+      const building=ECONOMY_BUILDINGS[id];if(!building){showEconomicProfile(name);return}
+      app.innerHTML='<button class="back" id="singleBuildingBack">← بازگشت به مدیریت کشور</button><div class="step">مدیریت ساختمان</div><h1 class="heading">'+building.icon+' '+building.name+'</h1><p class="hint">در این صفحه فقط وضعیت، هزینه و گزینه ساخت یا ارتقای همین ساختمان نمایش داده می‌شود.</p>'+renderEconomyPanel(name,id);
+      document.getElementById("singleBuildingBack").onclick=()=>showCountryPanel(name);
+      wireEconomyActions(name,()=>showSingleBuildingManagement(name,id));
     }
     function showEconomicProfile(name){
       const countryData=loadProvinceCountry(name),economyData=getEconomyState(name),population=countryData.provinces.reduce((sum,p)=>sum+Math.max(0,Number(p.population)||0),0);
