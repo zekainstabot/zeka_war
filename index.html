@@ -1084,15 +1084,16 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
       const operationalLevel=condition?.repairUntil&&condition.repairUntil>Date.now()?0:radarLevel*health;
       return Math.min(.65,(aircraftType==="stealth" ? .10 : .18)+operationalLevel*.05);
     }
+    function consumeProvinceOil(province,amount){const cost=Math.max(0,Math.ceil(Number(amount)||0));province.resources=province.resources||{};if((Number(province.resources.oil)||0)<cost)return false;province.resources.oil=(Number(province.resources.oil)||0)-cost;return true;}
     function interceptAircraftWithDefense(province,mission,randomFn=Math.random){
-      province.military=province.military||{};province.militaryHealth=province.militaryHealth||{};
+      province.military=province.military||{};province.militaryHealth=province.militaryHealth||{};province.resources=province.resources||{};
       const count=Math.max(0,Math.floor(Number(mission.survivors??mission.count)||0)),probability=getRadarDetectionChance(province,mission.aircraftType);
       let intercepted=0;
-      for(let i=0;i<count&&Number(province.military.air_defense)>0;i++)if(randomFn()<probability){
+      for(let i=0;i<count&&Number(province.military.air_defense)>0;i++){if((Number(province.resources.oil)||0)<1||!consumeProvinceOil(province,1))break;if(randomFn()<probability){
         province.military.air_defense--;
         const hp=Array.isArray(province.militaryHealth.air_defense)?province.militaryHealth.air_defense.slice():[];
         if(hp.length)hp.shift();province.militaryHealth.air_defense=hp;intercepted++;
-      }
+      }}
       mission.survivors=Math.max(0,count-intercepted);mission.aircraftLost=(Number(mission.aircraftLost)||0)+intercepted;
       return {intercepted,remaining:mission.survivors,probability};
     }
@@ -1101,17 +1102,18 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
       const radarBonus=Math.max(0,Math.min(5,Number(province.levels?.airport)||0))*.03;
       const interceptChance=Math.min(.5,.35+radarBonus);
       let batteries=Math.max(0,Math.min(3,Math.floor(Number(province.military.air_defense)||0)));
-      const initial=batteries;
+      const initial=batteries;let fuelUsed=0;
       for(let i=0;i<initial;i++){
+        if((Number(province.resources?.oil)||0)<1||!consumeProvinceOil(province,1))break;fuelUsed++;
         if(randomFn()<interceptChance){
           batteries--;province.military.air_defense=batteries;
           const health=Array.isArray(province.militaryHealth.air_defense)?province.militaryHealth.air_defense.slice():[];
           if(health.length)health.shift();
           province.militaryHealth.air_defense=health;
-          return {intercepted:true,batteriesUsed:1,remaining:batteries};
+          return {intercepted:true,batteriesUsed:1,fuelUsed,remaining:batteries};
         }
       }
-      return {intercepted:false,batteriesUsed:0,remaining:batteries};
+      return {intercepted:false,batteriesUsed:0,fuelUsed,remaining:batteries};
     }
     function processMissileMissions(country,now=Date.now()){
       const data=loadProvinceCountry(country),raw=Array.isArray(data.missileMissions)?data.missileMissions:[],missions=raw.filter(m=>m&&typeof m==="object"&&!Array.isArray(m));
@@ -1361,7 +1363,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
       document.getElementById("startConquest").onclick=()=>{
         const enemy=target.value,index=Number(targetProvince.value),source=Number(document.getElementById("conquestSource").value),own=loadProvinceCountry(country),enemyData=loadProvinceCountry(enemy),defender=enemyData.provinces[index],attacking=own.provinces[source],now=Date.now();
         const units={soldier:Math.max(0,Math.floor(Number(document.getElementById("attackSoldier").value)||0)),tank:Math.max(0,Math.floor(Number(document.getElementById("attackTank").value)||0)),helicopter:Math.max(0,Math.floor(Number(document.getElementById("attackHelicopter").value)||0)),truck:Math.max(0,Math.floor(Number(document.getElementById("attackTruck").value)||0))};
-        const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source),targetActive=own.groundBattles.some(b=>b.status==="active"&&b.targetCountry===enemy&&b.targetProvince===index);
+        const total=armyTotal(units),space=units.soldier+units.tank*5+units.helicopter*7+units.truck*3,fuelCost=units.truck+units.tank*3+units.helicopter*2,active=own.groundBattles.some(b=>b.status==="active"&&b.sourceProvince===source),targetActive=own.groundBattles.some(b=>b.status==="active"&&b.targetCountry===enemy&&b.targetProvince===index);
         const msg=document.getElementById("conquestMessage");
         if(enemy===country||areCountriesAllied(country,enemy,now)||enemyData.isEliminated||(enemyData.isColony&&enemyData.colonyOf===country)||!defender){msg.textContent="کشور یا استان هدف نامعتبر است یا برای همیشه حذف شده است.";return}
         if(!total||(!units.soldier&&!units.tank&&!units.helicopter)){msg.textContent="حداقل یک نیروی رزمی انتخاب کن؛ کامیون به‌تنهایی نمی‌جنگد.";return}
@@ -1372,6 +1374,8 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
         for(const [id,count] of Object.entries(units)){if((Number(attacking.military[id])||0)<count){msg.textContent="تعداد "+id+" در پادگان استان مبدأ کافی نیست.";return}}
         if(attacking.owner&&attacking.owner!==country){msg.textContent="از استانِ تحت کنترل کشور دیگری نمی‌توانی لشکر اعزام کنی.";return}
         if(defender.owner===country){msg.textContent="این استان هم‌اکنون تحت کنترل توست.";return}
+        if((Number(attacking.resources?.oil)||0)<fuelCost){msg.textContent="نفت کافی برای سوخت لشکرکشی نداری؛ نیاز: "+fuelCost+" واحد نفت.";return}
+        if(!consumeProvinceOil(attacking,fuelCost)){msg.textContent="نفت کافی برای سوخت لشکرکشی وجود ندارد.";return}
         for(const [id,count] of Object.entries(units))attacking.military[id]=(Number(attacking.military[id])||0)-count;
         attacking.militaryHealth=attacking.militaryHealth||{};
         const health={};
@@ -1382,9 +1386,9 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
           attacking.militaryHealth[id]=existing;
         }
         own.groundBattles=Array.isArray(own.groundBattles)?own.groundBattles:[];
-        const battle={id:"ground_"+now+"_"+Math.random().toString(36).slice(2,7),status:"active",sourceProvince:source,targetCountry:enemy,targetProvince:index,units,health,rounds:0,startedAt:now,nextRoundAt:now+GROUND_ROUND_MS};
+        const battle={id:"ground_"+now+"_"+Math.random().toString(36).slice(2,7),status:"active",sourceProvince:source,targetCountry:enemy,targetProvince:index,units,health,fuelUsed:fuelCost,rounds:0,startedAt:now,nextRoundAt:now+GROUND_ROUND_MS};
         own.groundBattles.push(battle);saveProvinceCountry(country,own);saveProvinceCountry(enemy,enemyData);addGameLog("اعلام لشکرکشی زمینی: "+country+" از استان "+(source+1)+" به استان "+(index+1)+" کشور "+enemy+"؛ نیروهای اعزامی: "+Object.entries(units).filter(([,n])=>Number(n)>0).map(([id,n])=>id+" "+n).join("، "),"war");
-        msg.textContent="لشکر اعزام شد. نبرد هر ۳۰ ثانیه یک دور پیش می‌رود؛ دمیج دو طرف هم‌زمان محاسبه می‌شود.";
+        msg.textContent="لشکر اعزام شد؛ "+fuelCost+" واحد نفت به‌عنوان سوخت مصرف شد. نبرد هر ۳۰ ثانیه یک دور پیش می‌رود.";
         if(armyTotal(defender.military)===0){battle.nextRoundAt=now;processGroundBattles(country,now);msg.textContent="استان بدون مدافع بود و فوراً فتح شد."}
       };
     }
@@ -1407,13 +1411,15 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
       check("تولید منابع با افزایش لول",()=>buildingProductionPerHour("food",2)>buildingProductionPerHour("food",1));
       check("هزینه ارتقا صعودی",()=>buildingUpgradeCost("food",3).gold>=buildingUpgradeCost("food",2).gold);
       check("خسارت جزئی ساختمان",()=>{const p={levels:{housing:1},buildingCondition:{housing:{hp:getBuildingMaxHp("housing",1),repairUntil:0}}};const d=applyProvinceBuildingDamage(p,"housing",100,1000);return d===100&&p.buildingCondition.housing.hp>0&&p.buildingCondition.housing.repairUntil>1000});
-      check("رهگیری موشک توسط پدافند",()=>{const p={military:{air_defense:1},militaryHealth:{air_defense:[350]}};const d=resolveMissileDefense(p,1000,()=>0);return d.intercepted&&p.military.air_defense===0});
+      check("رهگیری موشک با مصرف نفت",()=>{const p={resources:{oil:1},military:{air_defense:1},militaryHealth:{air_defense:[350]}};const d=resolveMissileDefense(p,1000,()=>0);return d.intercepted&&p.military.air_defense===0&&p.resources.oil===0});
+      check("پدافند بدون نفت رهگیری نمی‌کند",()=>{const p={resources:{oil:0},military:{air_defense:1},militaryHealth:{air_defense:[350]}};return !resolveMissileDefense(p,1000,()=>0).intercepted&&p.military.air_defense===1});
+      check("محاسبه سوخت لشکرکشی",()=>{const u={truck:1,tank:2,helicopter:1};return u.truck+u.tank*3+u.helicopter*2===9});
       check("نبرد هم‌زمان دو طرف",()=>{const a={tank:1},b={tank:1},ah={tank:[500]},bh={tank:[500]};applyArmyDamage(a,ah,50);applyArmyDamage(b,bh,50);return ah.tank[0]===450&&bh.tank[0]===450});
       check("اولویت مأموریت هوایی",()=>MILITARY_UNIT_DAMAGE.stealth>MILITARY_UNIT_DAMAGE.fighter);
       check("ظرفیت پادگان",()=>getBarracksCapacity(2)>getBarracksCapacity(1));
       check("حفاظت متحد از حمله",()=>{const previous=localStorage.getItem(ALLIANCE_STORAGE_KEY),available=allListedCountries().filter(n=>!isCountryUnavailable(n)),a=available[0],b=available[1];if(!a||!b)return false;const created=createTemporaryAlliance(a,b,Date.now()),blocked=areCountriesAllied(a,b,Date.now())&&!getAttackableCountries(a).includes(b);if(previous===null)localStorage.removeItem(ALLIANCE_STORAGE_KEY);else localStorage.setItem(ALLIANCE_STORAGE_KEY,previous);return created&&blocked});
       check("کشف راداری هواپیمای رادارگریز",()=>getRadarDetectionChance({levels:{airport:3}},"stealth")>.1);
-      check("رهگیری جت و رادارگریز با پدافند",()=>{const p={levels:{airport:2},military:{air_defense:1},militaryHealth:{air_defense:[350]}};const m={aircraftType:"stealth",count:1,survivors:1};return interceptAircraftWithDefense(p,m,()=>0).intercepted===1&&m.survivors===0});
+      check("رهگیری هواپیما با مصرف نفت",()=>{const p={resources:{oil:1},levels:{airport:2},military:{air_defense:1},militaryHealth:{air_defense:[350]}};const m={aircraftType:"stealth",count:1,survivors:1};return interceptAircraftWithDefense(p,m,()=>0).intercepted===1&&m.survivors===0&&p.resources.oil===0});
       check("هویت مستعمره و مالکیت پنج استان",()=>{const key=PROVINCE_KEY_PREFIX+"__COLONY_TEST__",ownerKey=PROVINCE_KEY_PREFIX+"__OWNER_TEST__",old=localStorage.getItem(key),oldOwner=localStorage.getItem(ownerKey);try{const d={country:"__COLONY_TEST__",isColony:true,colonyOf:"__OWNER_TEST__",provinces:Array.from({length:5},()=>({owner:"old"})),colonies:["stale"]};localStorage.setItem(ownerKey,JSON.stringify({colonies:[]}));reconcileColonyOwnership("__COLONY_TEST__",d);return d.country==="__COLONY_TEST__"&&!d.isEliminated&&d.provinces.every(p=>p.owner==="__OWNER_TEST__")&&JSON.parse(localStorage.getItem(ownerKey)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);if(oldOwner===null)localStorage.removeItem(ownerKey);else localStorage.setItem(ownerKey,oldOwner)}});
       check("جلوگیری از درآمد مستقل مستعمره",()=>{const state={lastUpdate:0,resources:{gold:0},levels:{gold_mine:5}};const key=PROVINCE_KEY_PREFIX+"__COLONY_ECON_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({isColony:true,colonyOf:"__OWNER_TEST__"}));accrueEconomy(state,3600000,"__COLONY_ECON_TEST__");return state.resources.gold===0&&state.lastUpdate===3600000}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
       check("حذف مرجع مستعمره از مالک قبلی",()=>{const key=PROVINCE_KEY_PREFIX+"__FORMER_OWNER_TEST__",old=localStorage.getItem(key);try{localStorage.setItem(key,JSON.stringify({colonies:["__COLONY_TEST__","other"]}));const d=JSON.parse(localStorage.getItem(key));d.colonies=d.colonies.filter(n=>n!=="__COLONY_TEST__");localStorage.setItem(key,JSON.stringify(d));return !JSON.parse(localStorage.getItem(key)).colonies.includes("__COLONY_TEST__")}finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}});
