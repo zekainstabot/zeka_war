@@ -1009,7 +1009,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
       if(hp<=0||!consumeOneShotMissile(country,missileId))return false;
       const data=loadProvinceCountry(country);data.missileMissions=Array.isArray(data.missileMissions)?data.missileMissions:[];
       data.missileMissions.push({id:"missile_"+now+"_"+missileId+"_"+data.missileMissions.length,missileId,targetCountry,targetProvince:Number(targetProvince),buildingId,launchAt:now,impactAt:now+MISSILE_TRAVEL_MS,impactDone:false,status:"in_flight"});
-      saveProvinceCountry(country,data);return true;
+      saveProvinceCountry(country,data);addGameLog("آغاز حمله موشکی از "+country+" به ساختمان "+buildingId+" در استان "+(Number(targetProvince)+1)+" کشور "+targetCountry,"war");return true;
     }
     function getRadarDetectionChance(province,aircraftType="fighter"){
       const radarLevel=Math.max(0,Math.min(5,Number(province.levels?.airport)||0));
@@ -1063,7 +1063,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
           m.actualDamage=applyProvinceBuildingDamage(target,m.buildingId,MILITARY_UNIT_DAMAGE[m.missileId]||0,Number(m.impactAt));
           m.status=m.actualDamage>0?"hit":"no_damage";
         }
-        saveProvinceCountry(m.targetCountry,enemy);m.impactDone=true;m.resolvedAt=now;changed=true;
+        saveProvinceCountry(m.targetCountry,enemy);m.impactDone=true;m.resolvedAt=now;addGameLog("نتیجه حمله موشکی "+country+" به "+m.targetCountry+": "+(m.status==="intercepted"?"موشک رهگیری شد":m.status==="hit"?"اصابت کرد؛ آسیب "+m.actualDamage:"بدون آسیب"),"war");changed=true;
       });
       data.missileMissions=missions.slice(-30);if(changed)saveProvinceCountry(country,data);return data;
     }
@@ -1166,6 +1166,7 @@ document.getElementById("gameLogClear").addEventListener("click",()=>{if(confirm
         saveAIStates(aiStates);
       }
       battle.status="won";battle.finishedAt=now; battle.result=fullyCaptured?"کشور به مستعمره فاتح جدید منتقل شد و از بازی حذف نشد.":"استان فتح شد.";
+      addGameLog(fullyCaptured?"فتح کامل کشور "+battle.targetCountry+"؛ این کشور مستعمره "+attackerCountry+" شد.":"فتح استان "+battle.targetCountry+" (استان "+(Number(battle.targetProvince)+1)+") توسط "+attackerCountry,"war");
       saveProvinceCountry(battle.targetCountry,enemyData);
     }
 
