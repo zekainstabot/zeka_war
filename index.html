@@ -30,6 +30,7 @@
 .economic-resources-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.economic-resource-card{box-sizing:border-box;min-width:0;min-height:83px;padding:11px;border:1px solid #ffffff19;border-radius:13px;background:linear-gradient(145deg,#ffffff0d,#00000018);display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto 1fr;align-items:center;column-gap:7px}.economic-resource-icon{grid-row:1/3;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#ffffff12;font-size:17px}.economic-resource-label{color:#c3cfdd;font-size:12px;font-weight:700}.economic-resource-value{align-self:end;color:#ffe0a0;font-size:17px;font-weight:900;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .economic-population-card{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:13px 14px;border:1px solid #4e987c88;border-radius:12px;background:linear-gradient(100deg,#1d5548,#183c3b);color:#d7f3e6;font-size:13px;font-weight:800}.economic-population-card strong{color:#a9f0ce;font-size:19px;font-variant-numeric:tabular-nums}
 @media(max-width:380px){.economic-resources-panel{padding:12px}.economic-resource-card{padding:9px;grid-template-columns:26px 1fr;column-gap:5px}.economic-resource-icon{width:26px;height:26px;font-size:15px}.economic-resource-value{font-size:15px}}
+    #menuAllianceTarget{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:9px;border-radius:9px;background:var(--panel,#18283d);color:inherit}#menuAllianceTarget optgroup{font-weight:800}#menuAllianceTarget option{padding:5px} 
     .alliance-inbox{display:grid;gap:8px;margin:8px 0 14px}.alliance-request-card{padding:10px;border:1px solid var(--gold2);border-radius:10px}.alliance-request-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 </style>
 </head>
@@ -744,7 +745,11 @@
       if(!country){alert("ابتدا کشور خودت را انتخاب کن.");closeMainMenu();showRegions();return}
       const targetSelect=document.getElementById("menuAllianceTarget");
       const active=getActiveAlliance(country);
-      targetSelect.innerHTML='<option value="">انتخاب کشور</option>'+getAttackableCountries(country).map(n=>'<option value="'+n+'">'+n+'</option>').join("");
+      const availableTargets=new Set(getAttackableCountries(country));
+      targetSelect.innerHTML='<option value="">انتخاب منطقه و کشور</option>'+Object.entries(starterCountries).map(([region,names])=>{
+        const options=names.filter(n=>availableTargets.has(n));
+        return options.length?'<optgroup label="'+region+'">'+options.map(n=>'<option value="'+n+'">'+n+'</option>').join("")+'</optgroup>':"";
+      }).join("");
       const message=document.getElementById("menuAllianceMessage");
       message.textContent=active?'اتحاد فعال با '+active.members.filter(n=>n!==country).join("، ")+' • پایان: '+new Date(active.expiresAt).toLocaleString("fa-IR"):'اتحاد فعالی وجود ندارد.';
       renderAllianceRequests(country);
