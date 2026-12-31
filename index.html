@@ -726,7 +726,7 @@
     });
     const factoryMenu=document.getElementById("factorySubmenu");
     document.getElementById("menuFactory").addEventListener("click",()=>{const open=factoryMenu.classList.toggle("open");document.getElementById("menuFactory").setAttribute("aria-expanded",String(open))});
-    factoryMenu.querySelectorAll("[data-factory]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showEconomicProfile(country);requestAnimationFrame(()=>{const card=app.querySelector('[data-building="'+button.dataset.factory+'"]');if(card)card.scrollIntoView({behavior:"smooth",block:"center"})})}));
+    factoryMenu.querySelectorAll("[data-factory]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showSingleBuildingManagement(country,button.dataset.factory)}));
     const buildingsMenu=document.getElementById("buildingsSubmenu");
     document.getElementById("menuBuildings").addEventListener("click",()=>{const open=buildingsMenu.classList.toggle("open");document.getElementById("menuBuildings").setAttribute("aria-expanded",String(open))});
     buildingsMenu.querySelectorAll("[data-building-menu]").forEach(button=>button.addEventListener("click",()=>{closeMainMenu();const country=localStorage.getItem("zekaWarCountry");if(!country){alert("ابتدا کشور خودت را انتخاب کن.");showRegions();return}showSingleBuildingManagement(country,button.dataset.buildingMenu)}));
