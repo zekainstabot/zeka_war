@@ -1412,20 +1412,20 @@
         {id:"atomic_missile",icon:"☢️",name:"موشک اتمی",space:3},{id:"hydrogen_missile",icon:"☢️",name:"موشک هیدروژنی",space:5}
       ];
       let counts={};try{counts=JSON.parse(localStorage.getItem("zekaWarMilitary_"+name)||"{}")||{}}catch(_){counts={}}
-      const data=loadProvinceCountry(name);
-      const countryStatus=data.isColony?"مستعمره":data.isEliminated?"از بین رفته":"مستقل",colonyCount=Array.isArray(data.colonies)?data.colonies.length:0;
-      const countryOverview='<h2 class="section-title">مشخصات کشور</h2><div class="regions"><section class="region"><span class="name">🏛️ نام کشور</span><span class="count">'+name+'</span></section><section class="region"><span class="name">🗺️ تعداد استان‌ها</span><span class="count">'+data.provinces.length.toLocaleString("fa-IR")+'</span></section><section class="region"><span class="name">🌐 وضعیت کشور</span><span class="count">'+countryStatus+'</span></section><section class="region"><span class="name">🏴 مستعمره‌ها</span><span class="count">'+colonyCount.toLocaleString("fa-IR")+'</span></section></div>';
-      const used=units.reduce((sum,u)=>sum+Math.max(0,Math.floor(Number(counts[u.id])||0))*u.space,0);
+      const data=loadProvinceCountry(name),economy=getEconomyState(name);
       const total=units.reduce((sum,u)=>sum+Math.max(0,Math.floor(Number(counts[u.id])||0)),0);
-      const cards=units.map(u=>'<article class="building"><div class="building-top"><span class="building-icon">'+u.icon+'</span><span>'+u.name+'</span></div><div class="building-count">'+Math.max(0,Math.floor(Number(counts[u.id])||0)).toLocaleString("fa-IR")+'</div><div class="building-detail">ظرفیت اشغال‌شده: '+(Math.max(0,Math.floor(Number(counts[u.id])||0))*u.space).toLocaleString("fa-IR")+'</div></article>').join("");
-      const defenses=data.provinces.reduce((sum,p)=>sum+(Number(p.military?.air_defense)||0),0);
-      const activeAir=(data.airMissions||[]).filter(m=>!m.returned).length;
-      const activeGround=(data.groundBattles||[]).filter(m=>m.status==="active").length;
-      const missiles=(data.missileMissions||[]).filter(m=>m.status==="in_flight"&&!m.impactDone).length;
+      const used=units.reduce((sum,u)=>sum+Math.max(0,Math.floor(Number(counts[u.id])||0))*u.space,0);
       const factoryLevel=Math.min(5,Math.max(1,Number(localStorage.getItem("zekaWarMilitaryFactoryLevel_"+name))||1));
-      app.innerHTML='<button class="back" id="militaryProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش نیروها و آمادگی نظامی</div><h1 class="heading">🛡️ پروفایل نظامی • '+name+'</h1><p class="hint">نمای کلی نیروها، ظرفیت پادگان، پدافند و عملیات فعال کشور.</p>'+countryOverview+'<div class="military-summary"><div class="military-stat">تعداد کل واحدها<strong>'+total.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong>'+used.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong>'+Math.max(0,5000-used).toLocaleString("fa-IR")+'</strong></div><div class="military-stat">لول کارخانه نظامی<strong>'+factoryLevel.toLocaleString("fa-IR")+' / ۵</strong></div></div><h2 class="section-title">ترکیب نیروها و تجهیزات</h2><div class="buildings">'+cards+'</div><h2 class="section-title">وضعیت دفاع و عملیات</h2><section class="region"><div class="capacity-note">پدافند مستقر در استان‌ها: '+defenses.toLocaleString("fa-IR")+'</div><div class="capacity-note">حملات هوایی فعال: '+activeAir.toLocaleString("fa-IR")+'</div><div class="capacity-note">نبردهای زمینی فعال: '+activeGround.toLocaleString("fa-IR")+'</div><div class="capacity-note">موشک‌های ورودی در مسیر: '+missiles.toLocaleString("fa-IR")+'</div></section>'+renderWarAuditPanel(name,"military")+'<button class="confirm" id="openMilitaryManagement">باز کردن مدیریت نظامی</button>';
+      const militaryBuildingCards=["military_factory","barracks"].map(id=>{
+        const b=ECONOMY_BUILDINGS[id],level=Number(economy.levels[id])||0,condition=economy.buildingCondition?.[id]||null,repairing=!!(condition&&condition.repairUntil);
+        let detail=level===0?"ساخته نشده":id==="military_factory"?"تولید تجهیزات نظامی":"ظرفیت "+getBarracksCapacity(level).toLocaleString("fa-IR")+" واحد";
+        if(id==="military_factory")detail+=" • لول تولید "+factoryLevel.toLocaleString("fa-IR")+" از ۵";
+        const health=level>0?(repairing?"در حال تعمیر • پایان: "+new Date(condition.repairUntil).toLocaleString("fa-IR"):"سلامت: "+Math.ceil(condition?.hp??getBuildingMaxHp(id,level)).toLocaleString("fa-IR")+" / "+getBuildingMaxHp(id,level).toLocaleString("fa-IR")):"";
+        return '<section class="region country-report-card"><div class="building-top"><span class="building-icon">'+b.icon+'</span><span>'+b.name+'</span></div><div class="building-count">لول '+level.toLocaleString("fa-IR")+' / ۵</div><div class="building-detail">'+detail+'</div>'+(health?'<div class="building-detail">'+health+'</div>':'')+'</section>';
+      }).join("");
+      const unitCards=units.map(u=>{const count=Math.max(0,Math.floor(Number(counts[u.id])||0));return '<section class="region country-report-card"><div class="building-top"><span class="building-icon">'+u.icon+'</span><span>'+u.name+'</span></div><div class="building-count">'+count.toLocaleString("fa-IR")+'</div><div class="building-detail">ظرفیت اشغال‌شده: '+(count*u.space).toLocaleString("fa-IR")+'</div></section>';}).join("");
+      app.innerHTML='<button class="back" id="militaryProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش نیروها و آمادگی نظامی</div><h1 class="heading">🛡️ پروفایل نظامی • '+name+'</h1><p class="hint">وضعیت ساختمان‌های نظامی، نیروها، ظرفیت و عملیات کشور.</p><h2 class="section-title">وضعیت ساختمان‌های نظامی</h2><div class="regions country-report-grid">'+militaryBuildingCards+'</div><h2 class="section-title">آمار نیروها</h2><div class="military-summary"><div class="military-stat">تعداد کل واحدها<strong>'+total.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت اشغال‌شده<strong>'+used.toLocaleString("fa-IR")+'</strong></div><div class="military-stat">ظرفیت باقی‌مانده<strong>'+Math.max(0,5000-used).toLocaleString("fa-IR")+'</strong></div><div class="military-stat">لول کارخانه نظامی<strong>'+factoryLevel.toLocaleString("fa-IR")+' / ۵</strong></div></div><h2 class="section-title">ترکیب نیروها و تجهیزات</h2><div class="regions country-report-grid">'+unitCards+'</div>'+renderWarAuditPanel(name,"military");
       document.getElementById("militaryProfileBack").onclick=()=>showCountryPanel(name);
-      document.getElementById("openMilitaryManagement").onclick=()=>showCountryPanel(name);
     }
     function showAirportManagement(name){
       app.innerHTML='<button class="back" id="airportManagementBack">← بازگشت به مدیریت کشور</button><div class="step">مدیریت فرودگاه</div><h1 class="heading">✈️ فرودگاه</h1><p class="hint">ساخت و ارتقای فرودگاه و مشاهده ظرفیت استقرار هواپیماها.</p>'+renderEconomyPanel(name,"airport");
@@ -1441,7 +1441,7 @@
     function renderEconomicStatusPanel(country){
       const state=getEconomyState(country);accrueEconomy(state,Date.now(),country);advanceBuildingRepairs(state);saveEconomyState(country,state);
       const resources=Object.entries(ECONOMY_RESOURCE_NAMES).map(([id,label])=>'<span class="count">' + label + ': <strong>' + (Number(state.resources[id])||0).toLocaleString("fa-IR",{maximumFractionDigits:2}) + '</strong></span>').join("");
-      const cards=Object.entries(ECONOMY_BUILDINGS).filter(([id])=>id!=="airport").map(([id,b])=>{
+      const cards=Object.entries(ECONOMY_BUILDINGS).filter(([id])=>id!=="airport"&&id!=="military_factory"&&id!=="barracks").map(([id,b])=>{
         const level=Number(state.levels[id])||0,condition=state.buildingCondition?.[id]||null,repairing=!!(condition&&condition.repairUntil);
         let detail=level===0?"ساخته نشده":b.auto?"تولید خودکار":"تولید با دستور بازیکن";
         if(b.resource&&level>0)detail+=" • "+effectiveBuildingProductionPerHour(country,id).toLocaleString("fa-IR",{maximumFractionDigits:2})+" "+ECONOMY_RESOURCE_NAMES[b.resource]+" در ساعت";
