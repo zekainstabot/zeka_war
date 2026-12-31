@@ -1449,9 +1449,7 @@
       return '<h2 class="section-title">موجودی و منابع اقتصادی</h2><section class="region"><div class="count" style="line-height:2">'+resources+'</div><div class="count">جمعیت کشور: '+Math.floor(state.population).toLocaleString("fa-IR")+'</div></section><h2 class="section-title">وضعیت ساختمان‌ها و تولید</h2><p class="hint">این بخش فقط گزارش وضعیت است؛ ساخت و ارتقای ساختمان‌ها از منوی مربوط به هر بخش انجام می‌شود.</p><div class="regions country-report-grid">'+cards+'</div>';
     }
     function showEconomicProfile(name){
-      const countryData=loadProvinceCountry(name),economyData=getEconomyState(name),population=countryData.provinces.reduce((sum,p)=>sum+Math.max(0,Number(p.population)||0),0);
-      const economyOverview='<h2 class="section-title">اطلاعات اقتصادی کشور</h2><div class="regions"><section class="region"><span class="name">👥 جمعیت کل</span><span class="count">'+Math.floor(population).toLocaleString("fa-IR")+'</span></section><section class="region"><span class="name">🪙 موجودی طلا</span><span class="count">'+Math.floor(Number(economyData.resources.gold)||0).toLocaleString("fa-IR")+'</span></section><section class="region"><span class="name">💰 موجودی ارز</span><span class="count">'+Math.floor(Number(economyData.resources.currency)||0).toLocaleString("fa-IR")+'</span></section></div>';
-      app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">نمای کلی موجودی منابع، جمعیت، تولید و سلامت ساختمان‌های اقتصادی؛ بدون گزینه ساخت یا ارتقا.</p>'+economyOverview+renderEconomicStatusPanel(name)+renderWarAuditPanel(name,"economic");
+      app.innerHTML='<button class="back" id="economicProfileBack">← بازگشت به مدیریت کشور</button><div class="step">گزارش اقتصادی کشور</div><h1 class="heading">📊 پروفایل اقتصادی • '+name+'</h1><p class="hint">موجودی منابع، جمعیت، تولید و سلامت ساختمان‌های اقتصادی در یک گزارش یکپارچه.</p>'+renderEconomicStatusPanel(name);
       document.getElementById("economicProfileBack").onclick=()=>showCountryPanel(name);
     }
     function showCountryPanel(name){
